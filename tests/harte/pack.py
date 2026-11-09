@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """pack.py - conv.py가 만든 명령별 .bin에서 앞의 N개씩 모아 하나로 (저장소에 넣는 작은 시험 묶음)
   pack.py N out.bin in1.bin in2.bin ...
 """

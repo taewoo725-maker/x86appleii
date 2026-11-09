@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* altrom.c - tools/mkaltrom.py가 tools/altrom.s에서 만듦. X86APPLEII 대체 ROM $D000~$FFFF (자체 제작) */
 #include <stdint.h>
 const uint8_t a2_altrom[0x3000] = {

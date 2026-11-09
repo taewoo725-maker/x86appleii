@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """mkfont5x7.py - Apple II+ 문자 발생기 대체 글꼴 (5x7, $20~$5F 64글자) → src/a2font.c
 문자 ROM 파일이 없을 때 쓰는 본체 글꼴. 그림은 이 파일에서 직접 그렸다 (공개해도 되는 자체 글꼴)."""
 G = r'''

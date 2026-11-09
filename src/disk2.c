@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * disk2.c - Disk II 컨트롤러 (설계서 §6.1). 설명은 disk2.h
  */

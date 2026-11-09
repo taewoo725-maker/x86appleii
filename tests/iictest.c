@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* iictest.c - 2.0 Apple //c: 내장 ROM(늘 켬)·ROM 뱅크($C028), IOUDIS, VBL 인터럽트, 마우스 직교 신호·인터럽트,
  * 직렬 포트 1(→ 프린터 버퍼), 더블 HiRes 스위치, 내장 Disk II. 진짜 ROM 없이 가짜 32 KB / 16 KB ROM으로 */
 #include <stdio.h>

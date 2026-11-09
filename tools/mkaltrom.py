@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """mkaltrom.py - tools/altrom.s를 ca65/ld65로 조립해 src/altrom.c(12 KB 표)로"""
 import os, subprocess, tempfile
 here = os.path.dirname(os.path.abspath(__file__))

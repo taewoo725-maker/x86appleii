@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* niltest.c - 6&2 섹터·트랙 왕복: 무작위 이미지 → 니블 → 섹터가 같은지 (DOS·ProDOS 순서) */
 #include "../src/nib.h"
 #include <stdio.h>

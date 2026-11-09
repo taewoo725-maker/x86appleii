@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* font_data.c - tools/mkfont.py가 만든 파일. 고치지 말 것.
  * 글꼴: Galmuri (c) Lee Minseo, SIL Open Font License 1.1 (third_party/galmuri/LICENSE.txt) */
 #include "font.h"

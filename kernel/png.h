@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* png.h - 아이콘용 작은 PNG 해독 (16 x 16 모양으로) */
 #ifndef MSX_PNG_H
 #define MSX_PNG_H

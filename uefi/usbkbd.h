@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* usbkbd.h - UEFI USB I/O 기반 HID 부트 키보드 (펌웨어 USB 스택 위) */
 #ifndef MSX_USBKBD_H
 #define MSX_USBKBD_H

@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* font.h - 화면 글꼴 (Galmuri, SIL OFL). UTF-8 문자열을 그린다. */
 #ifndef MSX_FONT_H
 #define MSX_FONT_H

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """conv.py - Tom Harte SingleStepTests(65x02) JSON → 작은 이진 파일 (tests/harte.c가 읽음)
 
   conv.py in.json out.bin [최대 개수]

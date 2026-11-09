@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """mkimage.py - X86APPLEII 부팅 USB 이미지 조립 (설계서 §2.1, X86MSX mkimage.py 기준)
 
 배치
@@ -20,6 +22,8 @@ PART_LBA = 2048
 
 README = """X86APPLEII - Apple II 에뮬레이터 부팅 USB
 ==========================================
+만든이: KimTaeWoo
+도와준이: Lee.J.H
 
 이 USB로 PC를 켜면 X86APPLEII가 시작됩니다 (Windows 등 OS 없이 바로).
   UEFI 부팅만: EFI\\BOOT\\BOOTX64.EFI (펌웨어 설정에서 Secure Boot 끄기)

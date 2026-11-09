@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * apple2.c - Apple II / II+ 기계 (설계서 §4, §7). 0.3 범위
  *

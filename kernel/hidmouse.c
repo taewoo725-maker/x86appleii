@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* hidmouse.c - PC 마우스 보고 해석 (3.0). hidmouse.h 참고 */
 #include "hidmouse.h"
 #include <string.h>

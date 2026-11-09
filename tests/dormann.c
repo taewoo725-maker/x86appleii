@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * dormann.c - Klaus Dormann 6502 기능 시험 (tests/data/6502_functional_test.bin, GPL-3, 시험용으로만 동봉)
  *   dormann 6502|65c02 [bin] [성공주소16진]

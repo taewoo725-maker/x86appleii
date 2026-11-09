@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * bootrom.c - X86APPLEII 대체 Disk II 슬롯 ROM (Disk II 카드를 꽂은 슬롯 n, \SystemROMS\DISK2.ROM이 없을 때. 설계서 §13.3)
  * 0.6: 슬롯 6만이 아니라 카드가 꽂힌 슬롯 어디서나 ($Cn00 / $Cn5C / $CnF0). 아래 $C6xx는 슬롯 6일 때의 예

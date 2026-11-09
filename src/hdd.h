@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * hdd.h - 하드 디스크 카드 (0.9, 설계서 §21): ProDOS 블록 장치, 한 카드에 하드 디스크 2대 (AppleWin "Hard disk" 카드와 같은 방식)
  *

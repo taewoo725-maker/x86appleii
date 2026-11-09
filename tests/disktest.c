@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * disktest.c - Disk II 컨트롤러 시험: 6502 프로그램(tests/diskio.s)이 실제 버스 사이클로 위상 스텝·주소 필드 찾기·
  *              데이터 필드 343 니블 받기·쓰기 모드를 하고, C가 결과를 이미지와 비교한다. 그리고 Language Card 스위치 규칙.

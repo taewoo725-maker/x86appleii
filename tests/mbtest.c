@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* mbtest.c - 0.6 슬롯 구성·Mockingboard 시험: machine.ini 읽기, 빈 슬롯은 떠 있는 버스, PSG 톤 주파수, VIA 타이머 IRQ */
 #include <stdio.h>
 #include <string.h>

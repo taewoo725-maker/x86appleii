@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * video.c - Apple II 화면 (설계서 §5). 0.3: 텍스트 40열, LoRes, HiRes(NTSC 근사 색), 혼합, 페이지 1/2
  *

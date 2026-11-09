@@ -45,7 +45,7 @@ static void settings_save(void)
     if (!settings_loaded) return;
     static char t[8192];                                        /* 2.7.1: 긴 디스크 경로 4개 + 하드 2개가 들어가게 (1024면 잘림) */
     t[0] = 0;
-    str_cat(t, sizeof t, "; X86APPLEII settings (written automatically)\r\n");
+    str_cat(t, sizeof t, "; X86APPLEII settings (written automatically)\r\n; 만든이: KimTaeWoo\r\n; 도와준이: Lee.J.H\r\n");
     str_cat(t, sizeof t, "Monitor="); num_cat(t, sizeof t, monitor);
     str_cat(t, sizeof t, "\r\nScanlines="); num_cat(t, sizeof t, scanlines);
     str_cat(t, sizeof t, "\r\nSpeed="); num_cat(t, sizeof t, speed_sel);
@@ -66,7 +66,7 @@ static void settings_save(void)
     write_new(INI_PATH, (const uint8_t *)t, (uint32_t)strlen(t));
     /* 기종별: 쓰기 금지, 디스크 (드라이브 3·4 = 두 번째 Disk II 카드) */
     t[0] = 0;
-    str_cat(t, sizeof t, "; X86APPLEII "); str_cat(t, sizeof t, mach()->name); str_cat(t, sizeof t, " drives (written automatically)\r\n");
+    str_cat(t, sizeof t, "; X86APPLEII "); str_cat(t, sizeof t, mach()->name); str_cat(t, sizeof t, " drives (written automatically)\r\n; 만든이: KimTaeWoo\r\n; 도와준이: Lee.J.H\r\n");
     str_cat(t, sizeof t, "Upper="); num_cat(t, sizeof t, upper); str_cat(t, sizeof t, "\r\n");
     str_cat(t, sizeof t, "RomVar="); num_cat(t, sizeof t, rom_var_sel); str_cat(t, sizeof t, "\r\nCpu="); num_cat(t, sizeof t, cpu_sel); str_cat(t, sizeof t, "\r\n");
     for (int d = 0; d < NDRV; d++) {
@@ -1321,6 +1321,8 @@ static void draw_about(void)
       if (!(lctrl || rctrl || lalt || ralt || lshift || rshift)) str_cat(kd, sizeof kd, " 없음"); }
     const char *rows[][2] = {
         { "기계", mline },
+        { "만든이", "KimTaeWoo" },                                /* 2.9.10 (사용자 요청) */
+        { "도와준이", "Lee.J.H" },
         { "키 (최근)", kd },
         { "카드", mach_line() },
         { "슬롯 설정", sline },

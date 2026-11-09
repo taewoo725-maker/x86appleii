@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * uefi/main.c - X86APPLEII (Apple II 에뮬레이터) UEFI 플랫폼 (x86_64, \EFI\BOOT\BOOTX64.EFI)
  *

@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * cputest.c - 6502 코어 단위 시험: RESET·IRQ·NMI 순서와 사이클, Apple II 모니터 WAIT($FCA8) 시간 공식
  */

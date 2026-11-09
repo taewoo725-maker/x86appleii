@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * fe.h - X86APPLEII 공통 프런트엔드 (UEFI 전용, 2.9.9에서 레거시 BIOS 본체 kmain.c 없앰)
  *

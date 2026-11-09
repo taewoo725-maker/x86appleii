@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * fe_mouse.inc - 2.4 PC 마우스와 떠 있는 막대 (fe.c가 포함, 설계서 §33)
  *

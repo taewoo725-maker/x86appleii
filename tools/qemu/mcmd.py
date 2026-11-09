@@ -1,3 +1,5 @@
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 import socket,sys,time
 s=socket.socket(socket.AF_UNIX); s.connect('/tmp/qm.sock'); time.sleep(0.3); s.recv(65536)
 for c in sys.argv[1:]:

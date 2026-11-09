@@ -1,3 +1,5 @@
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 import socket, time, sys
 s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect('/tmp/qm.sock'); s.settimeout(0.3)
 def cmd(c,w=0.2):

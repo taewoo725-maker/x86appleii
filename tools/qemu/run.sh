@@ -1,4 +1,6 @@
 #!/bin/sh
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 # QEMU 무화면 시험 (UEFI 전용, 2.9.9): tools/qemu/run.sh uefi 이미지 [mon.py 인자...]
 #   예) tools/qemu/run.sh uefi build/a2.img sleep:6 a b shot:/tmp/s.ppm
 mode=$1; img=$2; shift 2

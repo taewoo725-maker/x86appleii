@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* a2font.c - tools/mkfont5x7.py가 만듦. Apple II+ 대체 문자 글꼴 5x7, ASCII $20~$5F. 값 = 줄마다 5비트(비트 4 = 왼쪽) */
 #include <stdint.h>
 const uint8_t a2_font5x7[64][7] = {

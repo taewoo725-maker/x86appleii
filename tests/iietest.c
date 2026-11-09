@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* iietest.c - 1.1 Apple //e: 보조 메모리 스위치(RAMRD·RAMWRT·ALTZP·80STORE+PAGE2), 상태 읽기, 내부 ROM(INTCXROM·SLOTC3ROM·INTC8ROM),
  * 80열 화면(보조·본 바이트 차례), 리셋. 진짜 ROM 없이 가짜 16 KB ROM으로 */
 #include <stdio.h>

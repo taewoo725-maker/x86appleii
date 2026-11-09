@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* hddtest.c - 0.9 하드 디스크 카드: ROM 서명, ProDOS 드라이버 STATUS·READ·WRITE, 쓰기 금지, 장치 없음 */
 #include <stdio.h>
 #include <string.h>

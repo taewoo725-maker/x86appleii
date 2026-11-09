@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * mockingboard.h - Mockingboard 소리 카드 (0.6, 설계서 §18): 6522 VIA 2개 + AY-3-8910 PSG 2개
  *

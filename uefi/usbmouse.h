@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* usbmouse.h - USB 마우스 (3.0, UEFI USB I/O 위) */
 #ifndef MSX_USBMOUSE_H
 #define MSX_USBMOUSE_H

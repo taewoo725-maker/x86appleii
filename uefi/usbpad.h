@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* usbpad.h - USB 게임패드 (2.13, UEFI USB I/O 위) */
 #ifndef MSX_USBPAD_H
 #define MSX_USBPAD_H

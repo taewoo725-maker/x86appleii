@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* fehost.c - 프런트엔드(kernel/fe.c)를 PC에서 돌려 보는 시험 (0.5.1): 해상도를 골라 메뉴 화면을 PPM으로
  *
  * 사용법: fehost 루트폴더 너비 높이 [동작...]

@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * harte.c - Tom Harte SingleStepTests(65x02) 실행기 (tests/harte/conv.py가 만든 이진 파일)
  *   harte 6502|65c02 파일.bin ...   → 파일마다 통과/실패 수, 첫 실패 몇 개를 자세히

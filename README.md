@@ -1,5 +1,7 @@
 # X86APPLEII
 
+만든이: KimTaeWoo · 도와준이: Lee.J.H
+
 Apple ][ · ][+ · //e · //c 에뮬레이터. Windows 같은 OS 없이 USB 메모리로 PC를 바로 켜서 돌아갑니다 (UEFI 전용, 2.9.9부터).
 
 - 본체: `\EFI\BOOT\BOOTX64.EFI` (x86-64 UEFI, Secure Boot 끔)

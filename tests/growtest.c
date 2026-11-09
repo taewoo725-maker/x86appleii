@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* growtest.c - kernel/usbgrow.c를 큰 디스크 이미지 파일로 시험 */
 #include "../kernel/usbgrow.h"
 #include <stdio.h>

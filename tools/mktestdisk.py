@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """mktestdisk.py - 시험 디스크 X86A2TEST.DSK (DOS 3.3 순서 140 KB): T0S0 = tools/testboot.s, 나머지 섹터 = 트랙·섹터 무늬
   mktestdisk.py out.dsk"""
 import os, subprocess, sys, tempfile

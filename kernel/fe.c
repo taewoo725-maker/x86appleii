@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * fe.c - X86APPLEII 공통 프런트엔드 (UEFI 전용 2.9.9, 화면 시험기 host/fehost.c도 씀, 설계서 §8)
  *
@@ -13,7 +15,7 @@
 #include "zipx.h"                   /* 2.9.2: zip 안의 디스크 (X86MSX 4.0.34 zipx.c) */
 #include <string.h>
 
-#define VERSION "2.9.9"
+#define VERSION "2.9.10"
 
 static FeDisplay D;
 static FePlatform P;

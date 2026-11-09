@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * mockingboard.c - Mockingboard: 6522 VIA 2개 + AY-3-8910 2개 (mockingboard.h 참고)
  *

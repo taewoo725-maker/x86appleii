@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* limits.h - 본체용 최소 값 */
 #ifndef KLIMITS_H
 #define KLIMITS_H

@@ -1,3 +1,5 @@
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 # X86APPLEII - Apple II 에뮬레이터 (USB 단독 부팅). 설계서 §8.5
 #
 #   make            호스트 빌드 (build/a2run) + 단위 시험 실행 파일

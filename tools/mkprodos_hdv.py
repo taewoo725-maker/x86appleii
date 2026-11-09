@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """mkprodos_hdv.py - ProDOS 디스크(.dsk/.do DOS 순서, .po ProDOS 순서)의 파일을 새 ProDOS 하드 디스크 이미지(.hdv)로 옮긴다 (0.9).
    부트 블록 0~1은 원본 것을 그대로 (그래서 하드 디스크 카드로 바로 부팅), 볼륨 목록·비트맵은 새 크기로 새로 만든다.
    사용: mkprodos_hdv.py 원본.dsk 새.hdv 블록수 [볼륨이름]     예) ... PRODOS.DSK PRODOS20.HDV 40960 HD20

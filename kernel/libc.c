@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* libc.c - 베어메탈용 최소 문자열 함수 */
 #include <string.h>
 #include <stdint.h>

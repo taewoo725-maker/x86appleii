@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* hidpad.c - USB 게임패드 보고 해석 (2.13). 참고: HID 1.11 §6.2.2 */
 #include "hidpad.h"
 #include <string.h>

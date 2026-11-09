@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * usbkbd.c - USB 키보드 (UEFI USB I/O 프로토콜 사용)
  *

@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* icons_hd.c - tools/mkicons_hd.py가 만든 아이콘 (48x48 알파 2장: 바탕, 강조) */
 #include <stdint.h>
 #include "icons.h"

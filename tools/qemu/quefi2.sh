@@ -1,4 +1,6 @@
 #!/bin/sh
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 # UEFI QEMU: USB 메모리(xHCI 저장 장치)로 부팅 + 추가 인자
 rm -f /tmp/qm.sock
 cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vars.fd

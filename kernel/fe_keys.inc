@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * fe_keys.inc - 2.6.0 바꿀 수 있는 단축키 (X86MSX 2.9 단축키 편집기를 옮김).
  * fe.c 안에서 fe_menu.inc 앞에 include 한다.

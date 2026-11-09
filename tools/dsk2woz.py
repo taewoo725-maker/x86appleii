@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """dsk2woz.py - .dsk/.do(DOS 순서)·.po 섹터 이미지를 WOZ2로 (1.0 시험용). 동기 바이트는 진짜 디스크처럼 10비트 (FF + 0 0).
    사용: dsk2woz.py 원본.dsk 새.woz"""
 import sys, struct, zlib

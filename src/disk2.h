@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * disk2.h - Disk II 컨트롤러 + 드라이브 2대 (설계서 §6.1)
  *

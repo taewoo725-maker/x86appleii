@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* string.h - 본체용 최소 문자열 함수 (kernel/libc.c) */
 #ifndef KSTRING_H
 #define KSTRING_H

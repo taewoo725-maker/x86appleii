@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * usbpad.c - USB 게임패드 (2.13, UEFI USB I/O 프로토콜 위)
  *

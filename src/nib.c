@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * nib.c - 6&2 GCR 니블 변환 (설계서 §6.2). DOS 3.3 RWTS(PRENIBL/WRITE16/READ16/POSTNIBL)와 같은 배치:
  *

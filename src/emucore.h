@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * emucore.h - 프런트엔드(kernel/fe.c)와 기계 코어(src/) 사이의 약속 (설계서 §8.2)
  *

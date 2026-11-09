@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 만든이: KimTaeWoo
+# 도와준이: Lee.J.H
 """mkicons_hd.py - X86APPLEII 0.5.1 아이콘 (X86MSX 3.0 mkicons_hd.py와 같은 방식). kernel/icons_hd.c와 assets/icons/*.png를 만든다.
 아이콘마다 48x48 알파 두 장: [0] 바탕 그림(상태 색), [1] 강조(밝은 색, 불·릴·손잡이 등).
 화면에서는 원하는 크기로 줄여(면적 평균) 카드 색 위에 섞어 그린다. 차례는 kernel/icons.h의 ICON_*와 같다."""

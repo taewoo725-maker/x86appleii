@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* hidpad.h - USB 게임패드 보고 해석 (2.13). 플랫폼과 무관, 호스트에서 시험 (tests/hidpadtest.c)
  *
  * HID 보고 디스크립터에서 X·Y 축, 방향 스위치(hat), 버튼 1~16의 자리를 찾아 두고,

@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /*
  * hdd.c - 하드 디스크 카드 ROM 만들기 (0.9). 슬롯마다 주소를 넣어 만든다 (슬롯 번호를 찾는 코드가 필요 없음).
  * 직접 짠 코드 (X86APPLEII, GPL v3). ProDOS 블록 장치 약속은 "ProDOS 8 Technical Reference Manual" 6.3을 따름.

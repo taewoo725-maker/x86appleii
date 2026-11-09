@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* ps2aux.inc - 3.0 PS/2 마우스 (8042 보조 포트), UEFI main.c가 쓴다 (2.9.9: 레거시 kmain.c 없앰).
  * 포함하는 쪽이 inb/outb/fe_push_key를 준비한다. IRQ12는 쓰지 않고(명령 바이트에서 끔) 키보드 쪽에서 8042를 읽을 때
  * 상태 비트 5(보조 데이터)면 aux_byte()로 넘겨 묶음을 모은다. 이동량은 ps2_mouse_take가 가져갈 때까지 쌓인다. */

@@ -1,3 +1,5 @@
+/* 만든이: KimTaeWoo
+ * 도와준이: Lee.J.H */
 /* icons.h - 메뉴·상태 칩·파일 선택 아이콘 (0.5.1, X86MSX 3.0 icons.h와 같은 방식) */
 #ifndef A2_ICONS_H
 #define A2_ICONS_H

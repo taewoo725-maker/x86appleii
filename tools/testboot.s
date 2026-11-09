@@ -1,3 +1,5 @@
+; 만든이: KimTaeWoo
+; 도와준이: Lee.J.H
 ; testboot.s - X86APPLEII 시험 디스크의 부트 섹터 (트랙 0 섹터 0 → $0800, X = 슬롯 x 16 으로 $0801에서 시작)
 ; ROM에 기대지 않고 화면에 직접 글을 쓰고 삑. Apple P5 ROM과 X86APPLEII 대체 부트 ROM 모두에서 돈다.
         .setcpu "6502"

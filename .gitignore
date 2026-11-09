@@ -1,0 +1,18 @@
+build/
+*.o
+*.img
+*.img.zip
+# Apple ROM · 디스크 이미지는 올리지 않음
+*.ROM
+*.rom
+*.dsk
+*.DSK
+*.do
+*.po
+*.nib
+*.woz
+*.WOZ
+*.2mg
+*.hdv
+*.HDV
+SystemROMS/

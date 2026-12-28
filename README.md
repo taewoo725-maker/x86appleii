@@ -11,7 +11,7 @@ Apple ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보드·
 - **설명:** [읽어주세요.md](읽어주세요.md)
 - **달라진 것:** [docs/판기록.md](docs/판기록.md)
 - **설계서:** [docs/설계서.md](docs/설계서.md)
-- **배포 파일:** 3.1.0 배포 파일은 아직 [Releases](../../releases) 에 올리지 않았습니다. 지금 Releases 에 있는 것은 이전 C 판(2.9.10)입니다. 3.1.0 은 아래 "소스에서 만들기"로 만듭니다.
+- **내려받기:** [Releases](../../releases/latest)
 
 ## 새 소식 — 3.1.0
 
@@ -68,7 +68,7 @@ MIDI 카드가 없을 때는 **Home** 으로 음원을 고릅니다 (롬이 없�
 ## 써 보기
 
 1. 64비트 PC (UEFI), FAT32 USB 메모리, 키보드를 준비합니다.
-2. USB 를 만듭니다 (아래 "소스에서 만들기").
+2. 릴리스의 `full` zip 을 USB 맨 위에 풉니다.
 3. PC 설정에서 Secure Boot 와 CSM 을 끄고 USB 로 부팅합니다.
 4. 디스크 이미지는 `Storage Device\DISK\`, 하드 이미지는 `Storage Device\HARDDISK\` 에 넣습니다.
 

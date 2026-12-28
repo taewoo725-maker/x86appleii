@@ -10,6 +10,8 @@ mod bootvol;
 #[cfg(feature = "diag")]
 mod devlog;
 mod disks;
+mod wifiboot;
+mod wlan;
 mod drv;
 mod files;
 mod growio;
@@ -129,7 +131,7 @@ pub fn zeroed_slice<T: hal::place::Zeroable>(t: &BspToken, n: usize) -> Option<&
 }
 
 /// 드라이버 블록과 ROM 을 읽는다. USB 를 넘겨받기 전(펌웨어로 읽을 수 있을 때) 한 번만.
-fn load_blocks(t: &BspToken, tsc_hz: u64, roms: &mut roms::Roms) {
+fn load_blocks(t: &BspToken, tsc_hz: u64, roms: &mut roms::Roms) -> wifiboot::Boot {
     match hal::uefi::file::BootVolume::open(t) {
         Ok(v) => {
             let v = bootvol::BootVol(v);
@@ -139,15 +141,19 @@ fn load_blocks(t: &BspToken, tsc_hz: u64, roms: &mut roms::Roms) {
             if let Some(n) = v.size(t, "X86APPLE.LOG") {
                 diag_note(format_args!("log: last run left X86APPLE.LOG, {n} bytes"));
             }
+            wifiboot::prepare(t, &v, tsc_hz)
         }
-        Err(e) => diag_note(format_args!("drv: boot volume not readable ({e:?}) - built-in drivers only")),
+        Err(e) => {
+            diag_note(format_args!("drv: boot volume not readable ({e:?}) - built-in drivers only"));
+            wifiboot::Boot::default()
+        }
     }
 }
 
 /// 부팅 USB 컨트롤러를 넘겨받아 예약 코어에서 돌린다 (파일·USB 키보드·USB 소리·유선랜). 못 하면 펌웨어 USB 그대로.
-fn take_usb(t: &BspToken, tsc_hz: u64) -> Option<io_boot::Storage> {
+fn take_usb(t: &BspToken, tsc_hz: u64, wifi: Option<io_boot::WifiSetup>) -> Option<io_boot::Storage> {
     io_boot::set_diag_sink(|stage, s| if stage { log::diag_stage(s) } else { diag_note(format_args!("{s}")) });
-    let net = io_boot::NetSetup { manual: None, wifi_manual: None, last: None, wifi_last: None, boot_wait_ms: 0, wifi: None };
+    let net = io_boot::NetSetup { manual: None, wifi_manual: None, last: None, wifi_last: None, boot_wait_ms: 0, wifi };
     let started = io_boot::Storage::start_boot_net(t, io_boot::clock_from_hz(tsc_hz), net);
     drv::usb_sound_boot_done();
     match started {
@@ -335,12 +341,12 @@ fn run(t: &BspToken) -> Option<()> {
 
     // 순서가 중요: 드라이버 블록(펌웨어로 읽기) → USB 넘겨받기 → 키보드 → 소리 → 일꾼 코어
     step(&mut c, "1/5 DRIVER BLOCKS");
-    load_blocks(t, tsc_hz, &mut roms);
+    let wifi = load_blocks(t, tsc_hz, &mut roms);
     step(&mut c, "2/5 USB");
     titleboot::hold(); // 화면 장치가 바뀔 수 있는 구간
     hal::uefi::connect_all(t);
     titleboot::screen_changed(t, gop, gop.now());
-    let mut usb = take_usb(t, tsc_hz);
+    let mut usb = take_usb(t, tsc_hz, wifi.setup);
     step(&mut c, "3/5 KEYBOARD");
     let ps2 = hal::uefi::ps2::start(t);
     let usb_fw_kbd = hal::uefi::usbkbd::scan(t);
@@ -435,10 +441,6 @@ fn run(t: &BspToken) -> Option<()> {
     let mut player_mix = a2_midi::rack::Dev::new(a2_midi::rack::NONE);
     // Uthernet 카드의 통신 (랜·무선랜이 켜졌을 때만)
     let mut lan = usb.as_mut().and_then(|u| u.take_net());
-    // IO 코어는 켜라고 알리기 전에는 랜을 꺼 둔다. 무선은 잇는 설정이 없어 켜지 않는다
-    if lan.is_some() {
-        io_boot::NetProxy::set_switches(true, false);
-    }
     // 시계 카드: 켤 때 읽은 PC 시각에 TSC 를 더한다
     let (clock_base, clock_from) = (hal::uefi::get_time(t).map_or(0, gsnv::mac_seconds), hal::time::tsc());
     // 화면 아래 알림과 남은 프레임
@@ -489,6 +491,9 @@ fn run(t: &BspToken) -> Option<()> {
         Some((ready, end)) => diag_note(format_args!("title: the boot was ready {ready} ms after the title came up, the Apple starts at {end} ms")),
         None => diag_note(format_args!("title: off (no memory or no picture)")),
     }
+    // 무선랜 창·자동 접속. IO 코어는 켜라고 알리기 전에는 랜을 꺼 두므로 여기서 스위치도 알린다 (무선은 설정대로)
+    let mut wlan = wlan::Wlan::new(t, lan.as_ref(), wifi.off, cfg.wifi_on);
+    let mut wlan_save = false;
     let restart = loop {
         let mut keys = [None; 16];
         let mut nk = 0;
@@ -582,14 +587,14 @@ fn run(t: &BspToken) -> Option<()> {
         apple_hold.0 = apple_hold.0.saturating_sub(u32::from(!menus.open));
         // 입력 장치 창이 떠 있는 동안 조이스틱 값은 Apple 에 가지 않는다
         let sticks = [inwin::stick(&pads, cfg.joystick, &cfg.joy_keys[0], &kb), inwin::stick(&pads, cfg.joy2, &cfg.joy_keys[1], &kb)];
-        let stick = sticks[0].filter(|_| !input.is_open());
+        let stick = sticks[0].filter(|_| !input.is_open() && !wlan.is_open());
         let second = sticks[1].filter(|_| !input.is_open());
         for (n, v) in [stick.map(|s| s.x), stick.map(|s| s.y), second.map(|s| s.x), second.map(|s| s.y)].into_iter().enumerate() {
             apple.set_paddle(n, v.unwrap_or(255));
         }
         apple.set_floppy_first(boot_order.unwrap_or(cfg.floppy_first));
         for (b, down) in kb.apple_keys().into_iter().enumerate() {
-            apple.set_button(b, (down || stick.is_some_and(|s| s.buttons[b]) || apple_hold.0 > 0 && apple_hold.1[b]) && !menus.open);
+            apple.set_button(b, (down || stick.is_some_and(|s| s.buttons[b]) || apple_hold.0 > 0 && apple_hold.1[b]) && !menus.open && !wlan.is_open());
         }
         apple.set_button(2, second.is_some_and(|s| s.buttons[0]) && !menus.open);
         if let Some(g) = gs.as_mut() {
@@ -600,6 +605,11 @@ fn run(t: &BspToken) -> Option<()> {
             b.floppy_first = boot_order.unwrap_or(cfg.floppy_first);
         }
         redraw |= menus.animate();
+        let (again, said) = wlan.tick(kb.down[0xB8], &mut cfg, (hal::time::tsc() / (tsc_hz / 1000).max(1)) as u32);
+        redraw |= again;
+        if let Some(said) = said {
+            (note, note_left, redraw) = (said, 240, true);
+        }
         // 디스크·하드 창: 든 것과 최근 파일을 맞추고 움직임을 나아가게 한다
         let mut media_moving = false;
         if let Some(kind) = media.kind() {
@@ -612,6 +622,16 @@ fn run(t: &BspToken) -> Option<()> {
             media_moving = media.step(hal::time::tsc() / (tsc_hz / 1000).max(1));
         }
         apple.set_time(cardio::civil(clock_base + ((hal::time::tsc() - clock_from) / tsc_hz.max(1)) as i64));
+        if core::mem::take(&mut wlan_save)
+            && let Some(u) = usb.as_mut()
+        {
+            (cfg.protect, cfg.disk) = (disks.protect, disks.names);
+            (cfg.hdd_protect, cfg.hdd) = (hard.protect, hard.names());
+            (cfg.d35_protect, cfg.d35) = (d35.protect, d35.names());
+            if !store.save_config(&mut files, u, cfg) {
+                (note, note_left, redraw) = ("무선 설정을 저장하지 못했습니다", 600, true);
+            }
+        }
         let mut exit = None;
         for k in keys.iter().flatten() {
             let (code, mods) = kb.press_info();
@@ -629,6 +649,19 @@ fn run(t: &BspToken) -> Option<()> {
                 Key::Fn(keys::F10) => Key::Other(keys::F10),
                 k => k,
             };
+            // 무선랜 창: 글자를 쓰는 창이라 F10(메뉴) 말고는 모두 창이 받는다
+            if wlan.is_open() && !menus.open {
+                if *k == Key::Fn(keys::F10) {
+                    wlan_save |= wlan.close(&mut cfg);
+                    redraw = true;
+                } else {
+                    if wlan.key(code, mods & a2_shell::hotkeys::SHIFT != 0, &mut cfg) {
+                        wlan_save |= wlan.close(&mut cfg);
+                    }
+                    redraw = true;
+                    continue;
+                }
+            }
             let names = disks.names;
             let (images, small) = (hard.names(), d35.names());
             let view = menu::View {
@@ -1157,7 +1190,7 @@ fn run(t: &BspToken) -> Option<()> {
                         (note, note_left) = (kept, 240);
                     }
                 }
-                Some(Act::MidiFront) if !on_gs && !cfg.system.is_iic() => {
+                Some(Act::MidiFront) => {
                     input.close();
                     panel.toggle(t, &mut synth, &mut files, usb.as_mut());
                     redraw = true;
@@ -1171,7 +1204,16 @@ fn run(t: &BspToken) -> Option<()> {
                     mixer_win.open(t, [true, slot(Card::Mockingboard), slot(Card::Midi)], on_gs);
                     redraw = true;
                 }
+                Some(Act::NetWifi) => {
+                    mixer_win.close();
+                    panel.close();
+                    input.close();
+                    panel.load_fonts(t);
+                    wlan.open(&cfg);
+                    redraw = true;
+                }
                 Some(Act::InputWin(joy)) => {
+                    wlan_save |= wlan.close(&mut cfg);
                     mixer_win.close();
                     panel.close();
                     panel.load_fonts(t);
@@ -1179,10 +1221,12 @@ fn run(t: &BspToken) -> Option<()> {
                     redraw = true;
                 }
                 Some(Act::MidiMixer) if cfg.slots.has(Card::Midi) => {
+                    wlan_save |= wlan.close(&mut cfg);
                     panel.open_mixer(t, &mut synth, &mut files, usb.as_mut());
                     redraw = true;
                 }
                 Some(Act::MidiSelect) if !on_gs && !cfg.system.is_iic() => {
+                    wlan_save |= wlan.close(&mut cfg);
                     input.close();
                     panel.close();
                     if cfg.slots.has(Card::Midi) {
@@ -1526,7 +1570,7 @@ fn run(t: &BspToken) -> Option<()> {
             }
             _ => apple.frame().as_chunks::<8>().0.iter().fold(0, |h, b| mix(h, u64::from_le_bytes(*b))),
         };
-        let full = redraw || panel.is_open() || input.is_open() || mixer_win.is_open() || (cpu_view && fresh) || (status_screen && n.is_multiple_of(6)) || ((note_left > 0 || tapes.visible()) && print != shown);
+        let full = redraw || wlan.is_open() || panel.is_open() || input.is_open() || mixer_win.is_open() || (cpu_view && fresh) || (status_screen && n.is_multiple_of(6)) || ((note_left > 0 || tapes.visible()) && print != shown);
         if full || (!status_screen && !cpu_view && !menus.open && print != shown) {
             if status_screen {
                 draw(&mut c, &status, &sound.line(), usb.as_ref(), &typed, last_key, &cfg.hotkeys);
@@ -1609,6 +1653,10 @@ fn run(t: &BspToken) -> Option<()> {
                         let (w, h) = (c.w, c.h);
                         let ms = (hal::time::tsc() / (tsc_hz / 1000).max(1)) as u32;
                         input.draw(&mut c.px[..], w, h, &cfg, &dev, sticks, ms);
+                    }
+                    if wlan.is_open() {
+                        let (w, h) = (c.w, c.h);
+                        wlan.draw(&mut c.px[..], w, h);
                     }
                     menu::draw(&mut c, f, &menus, &view);
                     if media.is_open() && !pick.is_open() {

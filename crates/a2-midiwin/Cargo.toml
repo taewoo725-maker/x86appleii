@@ -9,3 +9,6 @@ license.workspace = true
 [dependencies]
 a2-midi = { path = "../a2-midi" }
 hal = { path = "../hal" }
+
+[target.'cfg(target_os = "uefi")'.dependencies]
+io-boot = { path = "../io-boot" }

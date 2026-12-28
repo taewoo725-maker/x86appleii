@@ -90,6 +90,8 @@ pub enum Act {
     Joystick(Joy),
     /// 입력 장치 창 (참 = 조이스틱 탭, 거짓 = 마우스 탭)
     InputWin(bool),
+    /// 무선 네트워크 창
+    NetWifi,
     UsbMouse,
     /// USB 마우스를 Apple 의 마우스로 쓸지
     AppleMouse(bool),
@@ -313,11 +315,13 @@ static SYSTEM: Menu = Menu(&[
 static SCREEN: Menu = Menu(&[Sub("모니터", &MONITOR, "F5"), Run("스캔라인", Act::Scanlines, "Shift+F5")]);
 static SOUND: Menu = Menu(&[Sub("음량", &VOLUME, ""), Run("믹서…", Act::Mixer, ""), Run("MIDI 전면창", Act::MidiFront, "F9"), Run("MIDI 믹서…", Act::MidiMixer, ""), Run("MIDI 설정…", Act::MidiSelect, "")]);
 static INPUT: Menu = Menu(&[Run("조이스틱…", Act::InputWin(true), ""), Run("마우스…", Act::InputWin(false), "")]);
+static NETWORK: Menu = Menu(&[Run("무선 네트워크…", Act::NetWifi, "")]);
 static CONFIG: Menu = Menu(&[
     Sub("시스템", &SYSTEM, ""),
     Sub("화면", &SCREEN, ""),
     Sub("사운드", &SOUND, ""),
     Sub("입력 장치", &INPUT, ""),
+    Sub("네트워크", &NETWORK, ""),
     Sep,
     Run("단축키 변경…", Act::EditKeys, ""),
 ]);
@@ -403,7 +407,7 @@ static GS_MOUSE: Menu = Menu(&[
     Run("Apple 마우스로 쓰기: 끔", Act::AppleMouse(false), ""),
 ]);
 static GS_INPUT: Menu = Menu(&[Sub("조이스틱", &JOY, ""), Sub("마우스", &GS_MOUSE, "")]);
-static GS_CONFIG: Menu = Menu(&[Sub("시스템", &GS_SYSTEM, ""), Sub("화면", &SCREEN, ""), Sub("사운드", &SOUND, ""), Sub("입력 장치", &GS_INPUT, ""), Sep, Run("단축키 변경…", Act::EditKeys, "")]);
+static GS_CONFIG: Menu = Menu(&[Sub("시스템", &GS_SYSTEM, ""), Sub("화면", &SCREEN, ""), Sub("사운드", &SOUND, ""), Sub("입력 장치", &GS_INPUT, ""), Sub("네트워크", &NETWORK, ""), Sep, Run("단축키 변경…", Act::EditKeys, "")]);
 static GS_HELP: Menu = Menu(&[
     Run("X86AppleII 정보", Act::About, ""),
     Run("키 안내", Act::KeyHelp, ""),
@@ -545,8 +549,8 @@ impl View<'_> {
             return false;
         }
         match it {
-            // MIDI 카드는 슬롯이 있는 기종만
-            Run(_, Act::MidiSelect | Act::MidiFront | Act::MidiMixer, _) => !self.system.is_iic() && self.system != System::Gs,
+            // MIDI 카드는 슬롯이 있는 기종만. 전면창(F9)은 카드와 상관없는 단독 재생기라 어느 기종에서나 열린다
+            Run(_, Act::MidiSelect | Act::MidiMixer, _) => !self.system.is_iic() && self.system != System::Gs,
             // //c 첫 판·Laser 128EX/2 처럼 하드 디스크를 달 수 없으면 `no_hard`
             Run(_, Act::Browse(d), _) if HARDS.contains(d) => self.can_save && !self.no_hard,
             Run(_, Act::ProtectHard(_), _) => !self.no_hard,
@@ -911,7 +915,7 @@ impl State {
             }
             // 음량·화면·속도는 바꾸면서 메뉴를 그대로 둔다
             Act::VolUp | Act::VolDown | Act::Mute | Act::Speed(_) | Act::Monitor(_) | Act::Scanlines | Act::Protect(_) | Act::ProtectHard(_) | Act::Protect35(_) | Act::Remember | Act::CapsLock | Act::FloppyFirst | Act::Joystick(_) | Act::UsbMouse | Act::AppleMouse(_) => return Some(act),
-            Act::Restart | Act::PowerOff | Act::SaveDiag | Act::Pause | Act::Reset | Act::PowerCycle | Act::StatusScreen | Act::Browse(_) | Act::Pick(..) | Act::NextDisk(_) | Act::Insert(..) | Act::Recent(..) | Act::Eject(_) | Act::EjectHard(_) | Act::Eject35(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad | Act::Screenshot | Act::VidRec | Act::MakeDisk | Act::PasteStop | Act::Machine(_) | Act::Tape | Act::GsMemory(_) | Act::GsRom3(_) | Act::CpuView | Act::GrowUsb | Act::Configure | Act::Plug(_) | Act::MidiSelect | Act::MidiFront | Act::MidiMixer | Act::Mixer | Act::InputWin(_) => {
+            Act::Restart | Act::PowerOff | Act::SaveDiag | Act::Pause | Act::Reset | Act::PowerCycle | Act::StatusScreen | Act::Browse(_) | Act::Pick(..) | Act::NextDisk(_) | Act::Insert(..) | Act::Recent(..) | Act::Eject(_) | Act::EjectHard(_) | Act::Eject35(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad | Act::Screenshot | Act::VidRec | Act::MakeDisk | Act::PasteStop | Act::Machine(_) | Act::Tape | Act::GsMemory(_) | Act::GsRom3(_) | Act::CpuView | Act::GrowUsb | Act::Configure | Act::Plug(_) | Act::MidiSelect | Act::MidiFront | Act::MidiMixer | Act::Mixer | Act::InputWin(_) | Act::NetWifi => {
                 self.kept = (self.dropped, self.depth);
                 self.close();
                 return Some(act);
@@ -1482,7 +1486,7 @@ pub(crate) mod tests {
         assert_eq!(names(&FILE), ["디스크", "드라이브", "하드 디스크", "테이프", "화면 저장 (PNG)", "영상 녹화 (시작·멈춤)", PASTE]);
         assert_eq!(names(&MODEL), ["기종 고르기", "슬롯 구성…", "PC 다시 시작", "PC 끄기"]);
         assert_eq!(names(&BOOT), ["멈춤 / 계속", "리셋 (Ctrl+Reset)", "콜드 부팅 (전원 다시 켜기)"]);
-        assert_eq!(names(&CONFIG), ["시스템", "화면", "사운드", "입력 장치", "단축키 변경…"]);
+        assert_eq!(names(&CONFIG), ["시스템", "화면", "사운드", "입력 장치", "네트워크", "단축키 변경…"]);
         assert_eq!(names(&SYSTEM), ["속도", "Caps Lock (대문자 고정)", "리부팅 시 디스크 그대로", "디스크 1로 먼저 부팅"]);
         assert_eq!(names(&HELP), ["X86AppleII 정보", "키 안내", "CPU 상태 보기", "USB 전체 용량"]);
         assert_eq!(GS_BAR.map(|b| b.0), BAR.map(|b| b.0));

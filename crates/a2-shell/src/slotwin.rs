@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 기종 ▸ 슬롯 구성: 왼쪽은 슬롯과 드라이브의 나무 목록, 오른쪽은 고른 자리의 설정. 확인하면 기계를 다시 켠다.
 //! 카드가 꽂히고 빠지는 움직임은 X86MSX `shell/src/slotwin.rs` 에서 옮김 (카트리지 대신 Apple II 카드).
 //! //c·//c+ 는 슬롯이 없어 켜고 끄는 목록, IIgs 는 슬롯마다 붙박이 장치와 카드 고르기.
@@ -178,7 +178,7 @@ fn about(system: System, c: Card) -> &'static str {
         Card::Sam => "말하는 프로그램의 8 비트 소리 출력",
         Card::Grappler => "글은 PRINTER 폴더에, Ctrl-I G 는 그림(PNG)으로",
         Card::Midi => "Passport 방식. USB MIDI 장치로 주고받습니다",
-        Card::Uthernet => "유선랜으로 TCP·UDP (MACRAW 는 안 됨)",
+        Card::Uthernet => "유선·무선랜으로 TCP·UDP (MACRAW 는 안 됨)",
         Card::Ext80 => "80칸 화면과 보조 메모리 64 KB",
         Card::RamWorks => "80칸 화면과 보조 메모리 1 MB",
     }

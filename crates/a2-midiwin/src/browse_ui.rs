@@ -390,7 +390,7 @@ pub fn mid_win(cw: u32, ch: u32) -> (u32, u32, u32, u32) {
 }
 
 /// 누구나 아는 키는 안내에 적지 않는다
-fn obvious_key(k: &str) -> bool {
+pub(crate) fn obvious_key(k: &str) -> bool {
     matches!(k, "Enter" | "Backspace" | "←/→" | "←→" | "Left/Right" | "←→↑↓" | "↑↓←→" | "Arrows")
 }
 

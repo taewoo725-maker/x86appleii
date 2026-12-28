@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 설정 파일 — X86APPLEII C 판과 같은 이름과 형식: 공통 `X86APPLE.INI`, 기종별 `INI/<기종>/settings.ini`.
 //! 모르는 항목(C 판의 단축키·마우스 등)은 다시 쓸 때 그대로 남긴다.
 
@@ -10,6 +10,7 @@ use crate::machines;
 use crate::screen::Monitor;
 use a2_core::machine::System;
 use a2_core::slots::{Card, Slots};
+use a2_midiwin::netsaved::SavedNets;
 use core::fmt::Write;
 
 pub const COMMON_PATH: &str = "X86APPLE.INI";
@@ -87,20 +88,32 @@ pub struct Config {
     pub hotkeys: Hotkeys,
     /// 꽂힌 카드 (기종마다)
     pub slots: Slots,
+    /// 무선랜 켜기 (`NetWifiOn=`, X86MSX 와 같은 이름). 드라이버는 켤 때만 서므로 다음 시작부터 반영
+    pub wifi_on: bool,
+    /// 저장한 무선 네트워크 (`NetSv0S`…). 맨 앞이 지금 쓰는 곳 (`NetSSID`·`NetPass`)
+    pub wifi: SavedNets,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { system: System::Plus, monitor: Monitor::Color, scanlines: false, speed: 1, volume: 70, muted: false, remember: true, protect: [false; 4], disk: [None; 4], hdd_protect: [false; 2], midi: a2_midi::rack::Setup::default(), soundfont: None, mt_rom: [None; 2], mix_vol: [100; 3], mix_mute: [false; 3], mix_pan: [0; 3], spk_fix: 0, player: [a2_midi::rack::GM_FM, 100], player_mt: [None; 2], player_cm64: false, hdd: [None; 2], gs: GsSetup::default(), d35_protect: [false; 2], d35: [None; 2], joystick: Joy::None, joy2: Joy::None, joy_keys: [crate::joy::DEFAULT_KEYS; 2], mouse_sens: 100, mouse_inv: [false; 2], usb_mouse: true, apple_mouse: true, floppy_first: true, hotkeys: Hotkeys::default(), slots: Slots::recommended(System::Plus) }
+        Self { system: System::Plus, monitor: Monitor::Color, scanlines: false, speed: 1, volume: 70, muted: false, remember: true, protect: [false; 4], disk: [None; 4], hdd_protect: [false; 2], midi: a2_midi::rack::Setup::default(), soundfont: None, mt_rom: [None; 2], mix_vol: [100; 3], mix_mute: [false; 3], mix_pan: [0; 3], spk_fix: 0, player: [a2_midi::rack::GM_FM, 100], player_mt: [None; 2], player_cm64: false, hdd: [None; 2], gs: GsSetup::default(), d35_protect: [false; 2], d35: [None; 2], joystick: Joy::None, joy2: Joy::None, joy_keys: [crate::joy::DEFAULT_KEYS; 2], mouse_sens: 100, mouse_inv: [false; 2], usb_mouse: true, apple_mouse: true, floppy_first: true, hotkeys: Hotkeys::default(), slots: Slots::recommended(System::Plus), wifi_on: false, wifi: SavedNets::new() }
     }
 }
 
 const SPEEDS: [u8; 4] = [1, 2, 4, 0];
 const MONITORS: [Monitor; 4] = [Monitor::Color, Monitor::Gray, Monitor::Green, Monitor::Amber];
 /// `Joystick`·`MouseUSB` 는 C 판과 같은 이름과 값
-const COMMON_KEYS: [&str; 26] = ["Machine", "Monitor", "Scanlines", "Speed", "Volume", "Mute", "RememberDisks", "Joystick", "MouseUSB", "AppleMouse", "FloppyFirst", "HotkeysR", "Joy2", "Joy1Keys", "Joy2Keys", "MouseSens", "MouseInvX", "MouseInvY", "MixVol", "MixMute", "MixPan", "SpkFix", "Player", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64"];
+const COMMON_KEYS: [&str; 45] = ["Machine", "Monitor", "Scanlines", "Speed", "Volume", "Mute", "RememberDisks", "Joystick", "MouseUSB", "AppleMouse", "FloppyFirst", "HotkeysR", "Joy2", "Joy1Keys", "Joy2Keys", "MouseSens", "MouseInvX", "MouseInvY", "MixVol", "MixMute", "MixPan", "SpkFix", "Player", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "NetWifiOn", "NetSSID", "NetPass", "NetSv0S", "NetSv0P", "NetSv1S", "NetSv1P", "NetSv2S", "NetSv2P", "NetSv3S", "NetSv3P", "NetSv4S", "NetSv4P", "NetSv5S", "NetSv5P", "NetSv6S", "NetSv6P", "NetSv7S", "NetSv7P"];
 const MACHINE_KEYS: [&str; 39] = ["WP1", "WP2", "Disk1", "Disk2", "HWP1", "HWP2", "HDD1", "HDD2", "WP35_1", "WP35_2", "Disk35_1", "Disk35_2", "Memory", "Rom", "Slot0", "Slot1", "Slot2", "Slot3", "Slot4", "Slot5", "Slot6", "Slot7", "Aux", "Drive1", "Drive2", "WP3", "WP4", "Disk3", "Disk4", "Midi1", "Midi2", "Midi3", "Midi4", "SoundFont", "MtRomCtl", "MtRomPcm", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64"];
 const SLOT_KEYS: usize = 14;
+
+/// `NetSv3P` → (3, 암호 줄)
+fn saved_key(k: &str) -> Option<(usize, bool)> {
+    match k.strip_prefix("NetSv")?.as_bytes() {
+        &[n @ b'0'..=b'7', f @ (b'S' | b'P')] => Some((usize::from(n - b'0'), f == b'P')),
+        _ => None,
+    }
+}
 
 /// `키=값` 줄들. 글이 깨진 줄은 건너뜀
 pub(crate) fn lines(data: &[u8]) -> impl Iterator<Item = &str> {
@@ -189,6 +202,8 @@ impl core::fmt::Display for Back<'_> {
 impl Config {
     /// 파일 하나의 값을 덮어 읽는다 (공통·기종별 어느 것이든)
     pub fn parse(&mut self, data: &[u8]) {
+        let (mut ssid, mut pass) = (None, None);
+        let mut saved: Option<SavedNets> = None;
         for line in lines(data) {
             let Some((k, v)) = line.split_once('=') else { continue };
             let on = number(v) != 0;
@@ -212,6 +227,10 @@ impl Config {
                 "AppleMouse" => self.apple_mouse = on,
                 "FloppyFirst" => self.floppy_first = on,
                 "HotkeysR" => self.hotkeys = Hotkeys::parse(v),
+                "NetWifiOn" => self.wifi_on = on,
+                "NetSSID" => ssid = Some(v),
+                "NetPass" => pass = Some(v),
+                _ if let Some((n, secret)) = saved_key(k) => saved.get_or_insert_with(SavedNets::new).set_field(n, secret, v),
                 "WP1" => self.protect[0] = on,
                 "WP2" => self.protect[1] = on,
                 "WP3" => self.protect[2] = on,
@@ -260,6 +279,15 @@ impl Config {
                 }
             }
         }
+        if let Some(list) = saved {
+            self.wifi = list;
+        }
+        // 손으로 `NetSSID`·`NetPass` 만 적은 설정도 목록에 넣는다
+        if let (Some(ssid), Some(pass)) = (ssid, pass)
+            && self.wifi.pass_of(ssid) != Some(pass)
+        {
+            self.wifi.add(ssid, pass);
+        }
     }
 
     /// 공통 파일 내용을 `out` 에. `old` 는 지금 파일 내용 (모르는 줄을 남김). 길이를 돌려준다
@@ -291,6 +319,13 @@ impl Config {
         let _ = write!(t, "HotkeysR=");
         let _ = self.hotkeys.write(&mut t);
         let _ = write!(t, "\r\n");
+        let _ = write!(t, "NetWifiOn={}\r\n", u8::from(self.wifi_on));
+        if let Some(now) = self.wifi.get(0) {
+            let _ = write!(t, "NetSSID={}\r\nNetPass={}\r\n", now.ssid(), now.pass());
+        }
+        for (i, e) in self.wifi.iter().enumerate() {
+            let _ = write!(t, "NetSv{i}S={}\r\nNetSv{i}P={}\r\n", e.ssid(), e.pass());
+        }
         t.keep(old, &COMMON_KEYS);
         t.n
     }
@@ -402,7 +437,7 @@ mod tests {
     fn round_trip() {
         let hotkeys = Hotkeys::parse("5700");
         assert!(hotkeys != Hotkeys::default());
-        let c = Config { gs: GsSetup::default(), system: System::Enhanced, monitor: Monitor::Amber, scanlines: true, speed: 0, volume: 30, muted: true, remember: true, protect: [false, true, false, true], disk: [Name::new("게임/모험 1.dsk"), None, None, Name::new("d4.po")], hdd_protect: [true, false], midi: a2_midi::rack::Setup { dev: [a2_midi::rack::Dev { sound: 4, vol: 85, pan: -30, mute: true, rx: 0x7FFF }, a2_midi::rack::Dev::new(3), a2_midi::rack::Dev::new(0), a2_midi::rack::Dev::new(1)] }, soundfont: Name::new("a b.sf2"), mt_rom: [Name::new("MT32_CONTROL.ROM"), Name::new("MT32_PCM.ROM")], mix_vol: [90, 55, 0], mix_mute: [false, true, false], mix_pan: [0, -40, 100], spk_fix: 2, player: [5, 80], player_mt: [Name::new("CM32L_CONTROL.ROM"), Name::new("CM32L_PCM.ROM")], player_cm64: true, hdd: [None, Name::new("big.hdv")], d35_protect: [false, true], d35: [Name::new("sys.po"), None], joystick: Joy::Pad, joy2: Joy::Pad2, joy_keys: [[0x11, 0x1F, 0x1E, 0x20, 0x39, 0x1C], crate::joy::DEFAULT_KEYS], mouse_sens: 175, mouse_inv: [true, false], usb_mouse: false, apple_mouse: false, floppy_first: false, hotkeys, slots: Slots { card: [Card::Builtin, Card::Printer, Card::SuperSerial, Card::Builtin, Card::Mockingboard, Card::Z80, Card::DiskII, Card::None], aux: Card::RamWorks, drive: [true, false] } };
+        let c = Config { wifi_on: false, wifi: SavedNets::new(), gs: GsSetup::default(), system: System::Enhanced, monitor: Monitor::Amber, scanlines: true, speed: 0, volume: 30, muted: true, remember: true, protect: [false, true, false, true], disk: [Name::new("게임/모험 1.dsk"), None, None, Name::new("d4.po")], hdd_protect: [true, false], midi: a2_midi::rack::Setup { dev: [a2_midi::rack::Dev { sound: 4, vol: 85, pan: -30, mute: true, rx: 0x7FFF }, a2_midi::rack::Dev::new(3), a2_midi::rack::Dev::new(0), a2_midi::rack::Dev::new(1)] }, soundfont: Name::new("a b.sf2"), mt_rom: [Name::new("MT32_CONTROL.ROM"), Name::new("MT32_PCM.ROM")], mix_vol: [90, 55, 0], mix_mute: [false, true, false], mix_pan: [0, -40, 100], spk_fix: 2, player: [5, 80], player_mt: [Name::new("CM32L_CONTROL.ROM"), Name::new("CM32L_PCM.ROM")], player_cm64: true, hdd: [None, Name::new("big.hdv")], d35_protect: [false, true], d35: [Name::new("sys.po"), None], joystick: Joy::Pad, joy2: Joy::Pad2, joy_keys: [[0x11, 0x1F, 0x1E, 0x20, 0x39, 0x1C], crate::joy::DEFAULT_KEYS], mouse_sens: 175, mouse_inv: [true, false], usb_mouse: false, apple_mouse: false, floppy_first: false, hotkeys, slots: Slots { card: [Card::Builtin, Card::Printer, Card::SuperSerial, Card::Builtin, Card::Mockingboard, Card::Z80, Card::DiskII, Card::None], aux: Card::RamWorks, drive: [true, false] } };
         let (mut a, mut b) = ([0; MAX], [0; MAX]);
         let (na, nb) = (c.write_common(b"", &mut a), c.write_machine(b"", &mut b));
         let mut got = Config::default();
@@ -442,5 +477,18 @@ mod tests {
         assert_eq!(file_name("0:\\DISKS\\..\\a.dsk", "DISKS"), None);
         assert_eq!(file_name("0:\\DISKS\\sub\\", "DISKS"), None);
         assert_eq!(file_name("", "DISKS"), None);
+    }
+
+    #[test]
+    fn wireless_settings_round_trip() {
+        let mut c = Config::default();
+        c.parse(b"NetWifiOn=1\r\nNetSSID=home ap\r\nNetPass=password-1\r\n");
+        assert!(c.wifi_on && c.wifi.pass_of("home ap") == Some("password-1"));
+        assert!(c.wifi.add("cafe", "password-2"));
+        let mut out = [0; MAX];
+        let n = c.write_common(b"", &mut out);
+        let mut d = Config::default();
+        d.parse(&out[..n]);
+        assert_eq!((d.wifi_on, d.wifi), (true, c.wifi));
     }
 }

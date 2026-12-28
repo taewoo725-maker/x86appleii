@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 디스크를 넣고 빼는 움직임. X86MSX `diskwin.rs` 의 짜임(보관함 → 드라이브 위 → 들어감, 튀어나옴 → 보관함)을 옮기고,
 //! 그림은 5.25 인치 디스크와 Disk II 드라이브로 새로 그렸다. 실제로 넣고 빼는 일은 앱이 먼저 끝내고, 여기는 보여 주기만 한다.
 
@@ -170,8 +170,18 @@ impl DiskAnim {
         }
     }
 
+    /// 움직임이 없는 디스크 창의 모습 (`drive` = 고른 드라이브)
+    pub(crate) fn idle(drive: usize, names: [Option<Name>; 2], protect: [bool; 2]) -> Self {
+        Self { drive, names, protect, ..Self::new() }
+    }
+
     /// 그리고 창의 자리 (x, y, 폭, 높이)를 돌려준다
     pub fn draw(&self, c: &mut Canvas<'_>, f: &Fonts<'_>) -> (usize, usize, usize, usize) {
+        self.scene(c, f, None)
+    }
+
+    /// `keys` = 디스크 창이면 아래 키 줄과 알림 글
+    pub(crate) fn scene(&self, c: &mut Canvas<'_>, f: &Fonts<'_>, keys: Option<(&[(&str, &str)], &str)>) -> (usize, usize, usize, usize) {
         let k = Scale::of(c.w, c.h);
         let mut d = Draw { c, f, k };
         let pose = self.pose();
@@ -180,6 +190,7 @@ impl DiskAnim {
         d.card(r, 16, PANEL);
         let line = d.line();
         let title = match (self.mv, self.drive) {
+            (None, _) => "디스크",
             (Some(Move::Unload), 0) => "드라이브 1에서 꺼내기",
             (Some(Move::Unload), _) => "드라이브 2에서 꺼내기",
             (Some(Move::Swap), 0) => "드라이브 1의 디스크 바꾸기",
@@ -190,7 +201,17 @@ impl DiskAnim {
         d.text(Face::Bold, r.x + d.p(22), r.y + d.p(12), d.p(30), title, 17, ACC, w - d.p(44));
         d.c.rect(r.x + d.p(16), r.y + d.p(48), w - d.p(32), line, LINE);
         let foot = r.y + h - d.p(36);
-        d.text(Face::Regular, r.x + d.p(22), foot, d.p(24), "아무 키나 누르면 건너뜁니다", 12, FAINT, w - d.p(44));
+        match keys {
+            Some((chips, note)) => {
+                if !note.is_empty() {
+                    d.text(Face::Regular, r.x + d.p(22), foot - d.p(24), d.p(22), note, 12, ACC, w - d.p(44));
+                }
+                d.chips((r.x + d.p(22), foot, w - d.p(44)), chips);
+            }
+            None => {
+                d.text(Face::Regular, r.x + d.p(22), foot, d.p(24), "아무 키나 누르면 건너뜁니다", 12, FAINT, w - d.p(44));
+            }
+        }
 
         let (side, body) = (d.p(150), (d.p(256), d.p(104)));
         let body_y = r.y + d.p(56) + d.p(8) + side + d.p(8);
@@ -201,7 +222,7 @@ impl DiskAnim {
                 Some((n, _)) if mine => Some(n),
                 _ => self.names[i],
             };
-            d.drive(Drive { mid, y: body_y, size: body, n: i, door: if mine { pose.door } else if self.names[i].is_some() { 0 } else { 1000 }, led: mine && pose.led, name: shown, on: mine });
+            d.drive(Drive { mid, y: body_y, size: body, n: i, door: if mine && self.mv.is_some() { pose.door } else if self.names[i].is_some() { 0 } else { 1000 }, led: mine && pose.led, name: shown, on: mine });
         }
         // 보관함: 날아가는 디스크는 제 자리 뒤쪽 것들과 앞쪽 것들 사이
         let bx = Rect { x: r.x + w / 2 - d.p(64), y: body_y + body.1 - d.p(150), w: d.p(128), h: d.p(150) };

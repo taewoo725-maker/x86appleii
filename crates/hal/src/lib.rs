@@ -447,6 +447,10 @@ pub mod sref;
 pub mod place;
 /// virtio-snd 출력 드라이버(virtio 1.2 §5.14, QEMU·KVM 가상 소리) — 레지스터·DMA 를 트레이트로 가려 호스트에서 가짜 장치로 시험된다.
 pub mod virtio_snd;
+// [오류 기록 시작]
+#[cfg(all(target_os = "uefi", feature = "diag"))]
+pub mod devlog;
+// [오류 기록 끝]
 #[cfg(test)]
 mod virtio_snd_tests;
 /// virtio-snd 의 UEFI 붙임(PCI 1AF4:1059 찾기·BAR·DMA 잡기·끝내기)

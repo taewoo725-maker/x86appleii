@@ -1,7 +1,8 @@
-# made in Kim.T.W. 수정일 : 2026-12-27
+# made in Kim.T.W. 수정일 : 2026-12-28
 """버전 폴더를 만든다: `x86appleii-r v<큰>.<작은>.0\\v<버전>\\{개발자용, 사용자용, 개인판}`.
 
     python -X utf8 tools\\make_release.py [--reissue 첫판]
+    python -X utf8 tools\\make_release.py --dev      개발자용만 (마스터님 2026-12-28: 개발자용 릴리즈는 폴더와 USB 에만)
 
 구성은 X86MSX 방식: 전체파일 = USB 루트에 복사할 것 전부, USB추가파일 = 거기서 루트의 라이선스 글만 뺀 것,
 img = 같은 내용의 부팅 USB 이미지(WSL 의 mkfs.vfat·mtools), 개인판 = 사용자용 전체파일 + Apple ROM.
@@ -137,6 +138,32 @@ PERSONAL_BASE = """나의 개인판 전체파일 - X86APPLEII R
 IMG_KIB = 131072
 
 
+def release_dev(out, v, day, stamp, diag):
+    """개발자용 폴더만 만든다 (사용자용·개인판은 전체 릴리즈 때)"""
+    dev = out / '개발자용'
+    dev.mkdir(parents=True)
+    usb = tree(ROOT / 'usb/DRV', 'DRV/') + tree(PERSONAL / 'LICENSES', 'LICENSES/') + tree(PERSONAL / 'Icons', 'Icons/')
+    root_texts = [(n, (ROOT / n).read_bytes()) for n in ('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')]
+    (dev / 'BOOTX64.EFI').write_bytes(diag)
+    (dev / 'EFI_정보.txt').write_text(
+        f'시험판 BOOTX64.EFI {len(diag)} 바이트 (--features diag)\nSHA-256 {sha(diag)}\nX86APPLEII R{v} ({day})\n실기 부팅은 아직 확인하지 않음\n', encoding='utf-8-sig')
+    extra = [('EFI/BOOT/BOOTX64.EFI', diag)] + usb
+    pack(dev / f'{NAME}_v{v}_시험판_전체파일_{stamp}.zip', extra + root_texts)
+    pack(dev / f'{NAME}_v{v}_시험판_USB추가파일_{stamp}.zip', extra)
+    pack(dev / f'{NAME}_src_v{v}_{stamp}.zip', source_files())
+    shutil.copy2(ROOT / 'docs/설계서.md', dev / f'{NAME}_설계서_v{v}_{stamp}.md')
+    shutil.copy2(ROOT / 'docs/X86APPLEII 인계문서.md', dev / f'{NAME}_인계_v{v}_{stamp}.md')
+    private = ('SystemROMS', 'Storage Device', 'DISKS', 'HARDDISK', 'TAPES', 'MidiSound')
+    secret = {sha(data) for folder in private if (PERSONAL / folder).is_dir() for _, data in tree(PERSONAL / folder, '')}
+    for p in dev.glob('*.zip'):
+        with zipfile.ZipFile(p) as z:
+            for n in z.namelist():
+                if sha(z.read(n)) in secret or n.startswith(tuple(f'{f}/' for f in private)):
+                    sys.exit(f'저작물이 섞였습니다: {p.name} : {n}')
+    print(f'{dev}')
+    print(f'시험판 {sha(diag)[:16]}  저작물 검사 통과')
+
+
 def main():
     v = version()
     major, minor, _ = v.split('.')
@@ -145,7 +172,9 @@ def main():
     series = ROOT / f'{NAME} v{major}.{minor}.0'
     out = series / f'v{v}'
     reissue = sys.argv[2] if len(sys.argv) == 3 and sys.argv[1] == '--reissue' else None
-    if out.exists():
+    dev_only = sys.argv[1:] == ['--dev']
+    add = sys.argv[1:] == ['--add']  # 개발자용만 먼저 낸 판에 사용자용·개인판을 더한다 (전체 릴리즈)
+    if out.exists() and not add:
         if not reissue:
             sys.exit(f'이미 있습니다: {out} (판 번호를 올리거나 --reissue <접미사>)')
         kept = series / f'v{v}_{reissue}'
@@ -157,10 +186,12 @@ def main():
     log = changes()  # 빌드 전에 글부터 읽어 둔다
     diag = build(True)
     product = build(False)  # 마지막에 빌드해 target 에는 제품판이 남는다
-    if out.exists():
+    if dev_only:
+        return release_dev(out, v, day, stamp, diag)
+    if out.exists() and not add:
         out.rename(series / f'v{v}_{reissue}')
     dev, user, mine = (out / n for n in ('개발자용', '사용자용', '개인판'))
-    for d in (dev, user):
+    for d in ((user,) if add else (dev, user)):
         d.mkdir(parents=True)
 
     # 올려도 되는 USB 파일: 드라이버, 라이선스, 시험 글, 빈 폴더 안내
@@ -179,6 +210,8 @@ def main():
         (user, product, '', f'제품판 BOOTX64.EFI {len(product)} 바이트'),
         (dev, diag, '_시험판', f'시험판 BOOTX64.EFI {len(diag)} 바이트 (--features diag)'),
     ):
+        if add and d == dev:
+            continue
         (d / 'BOOTX64.EFI').write_bytes(efi)
         (d / 'EFI_정보.txt').write_text(
             f'{info}\nSHA-256 {sha(efi)}\nX86APPLEII R{v} ({day})\n실기 부팅은 아직 확인하지 않음\n', encoding='utf-8-sig')
@@ -196,9 +229,10 @@ def main():
     for p in (PERSONAL / 'LICENSES').glob('*'):
         shutil.copy2(p, user / p.name)
 
-    pack(dev / f'{NAME}_src_v{v}_{stamp}.zip', source_files())
-    shutil.copy2(ROOT / 'docs/설계서.md', dev / f'{NAME}_설계서_v{v}_{stamp}.md')
-    shutil.copy2(ROOT / 'docs/X86APPLEII 인계문서.md', dev / f'{NAME}_인계_v{v}_{stamp}.md')
+    if not add:
+        pack(dev / f'{NAME}_src_v{v}_{stamp}.zip', source_files())
+        shutil.copy2(ROOT / 'docs/설계서.md', dev / f'{NAME}_설계서_v{v}_{stamp}.md')
+        shutil.copy2(ROOT / 'docs/X86APPLEII 인계문서.md', dev / f'{NAME}_인계_v{v}_{stamp}.md')
 
     roms = tree(PERSONAL / 'SystemROMS', 'SystemROMS/') + tree(PERSONAL / 'MidiSound', 'MidiSound/')
     for rel, data in [('EFI/BOOT/BOOTX64.EFI', product)] + usb + root_texts + roms:

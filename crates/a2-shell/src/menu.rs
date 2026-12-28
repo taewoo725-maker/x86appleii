@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! F10 메뉴 — 모양은 X86MSX 1.0.2(`shell/src/menurail.rs`: 왼쪽 세로 레일, 그 오른쪽에 열리는 메뉴 칸, 아래 상태판,
 //! 오른쪽 위 이름판), 항목 배치는 마스터님이 정한 다섯 칸(파일·기종·부팅·설정·도움말, 2026-12-27), 단축키는 X86APPLEII 2.9.11. 강조색만 Apple 초록.
 //! 하드웨어에 닿지 않아 호스트에서 시험한다. 아직 없는 기능(새 하드 만들기 등)의 항목은 흐리게 보인다.
@@ -20,6 +20,7 @@ use crate::uifont::{Face, Fonts};
 use crate::recent::{self, Recent};
 
 pub mod diskanim;
+pub mod mediawin;
 pub mod picker;
 use core::fmt::Write;
 use a2_core::slots::{Card, Slots};
@@ -234,6 +235,7 @@ static DISK35_2: Menu = Menu(&[
 ]);
 static HARD: Menu = Menu(&[Sub("하드 디스크 1", &HARD1, "Ctrl+F3"), Sub("하드 디스크 2", &HARD2, "Ctrl+F4")]);
 static FILE: Menu = Menu(&[
+    Run("디스크", Act::Browse(0), "F3"),
     Sub("드라이브", &DRIVES, ""),
     Sub("하드 디스크", &HARD, ""),
     Run("테이프", Act::Tape, ""),
@@ -347,6 +349,7 @@ static GS_DISK2: Menu = Menu(&[
 static GS_DRIVES: Menu = Menu(&[Sub("5.25 드라이브 1", &DRIVE1, "F3"), Sub("5.25 드라이브 2", &DRIVE2, "F4"), Sub("3.5 드라이브 1", &DISK35_1, ""), Sub("3.5 드라이브 2", &DISK35_2, "")]);
 static GS_HARD: Menu = Menu(&[Sub("하드 디스크 1", &GS_DISK1, "Ctrl+F3"), Sub("하드 디스크 2", &GS_DISK2, "Ctrl+F4")]);
 static GS_FILE: Menu = Menu(&[
+    Run("디스크", Act::Browse(0), "F3"),
     Sub("드라이브", &GS_DRIVES, ""),
     Sub("하드 디스크", &GS_HARD, ""),
     Sep,
@@ -615,6 +618,8 @@ pub struct State {
     last_new: NewDisk,
     /// 단축키 바꾸기 창. 키는 앱이 [`KeyEdit::press`] 로 바로 넣는다
     pub key_edit: Option<KeyEdit>,
+    /// 다른 창에 자리를 내줄 때의 메뉴 자리 (칸이 열렸는지, 깊이) — [`State::resume`]
+    kept: (bool, usize),
 }
 
 /// 새 디스크 창의 내용. 닫아도 형식·이름은 남는다
@@ -687,7 +692,7 @@ impl Default for State {
 
 impl State {
     pub const fn new() -> Self {
-        Self { open: false, overlay: false, bar: 0, dropped: false, depth: 0, sel: [0; DEPTH], dialog: None, picker: None, new_disk: None, slot_win: None, last_new: NewDisk::new(), key_edit: None }
+        Self { open: false, overlay: false, bar: 0, dropped: false, depth: 0, sel: [0; DEPTH], dialog: None, picker: None, new_disk: None, slot_win: None, last_new: NewDisk::new(), key_edit: None, kept: (false, 0) }
     }
 
     /// `l` 단계에 열린 메뉴
@@ -751,6 +756,12 @@ impl State {
     pub fn lend(&mut self) {
         self.close();
         (self.open, self.overlay, self.dropped, self.depth) = (true, true, false, 0);
+    }
+
+    /// 디스크·테이프 창을 Esc 로 닫으면 그 창을 연 메뉴 자리로
+    pub fn resume(&mut self) {
+        self.close();
+        (self.open, self.dropped, self.depth) = (true, self.kept.0, self.kept.1);
     }
 
     /// 상태 파일·글 고르기 창을 연다
@@ -901,6 +912,7 @@ impl State {
             // 음량·화면·속도는 바꾸면서 메뉴를 그대로 둔다
             Act::VolUp | Act::VolDown | Act::Mute | Act::Speed(_) | Act::Monitor(_) | Act::Scanlines | Act::Protect(_) | Act::ProtectHard(_) | Act::Protect35(_) | Act::Remember | Act::CapsLock | Act::FloppyFirst | Act::Joystick(_) | Act::UsbMouse | Act::AppleMouse(_) => return Some(act),
             Act::Restart | Act::PowerOff | Act::SaveDiag | Act::Pause | Act::Reset | Act::PowerCycle | Act::StatusScreen | Act::Browse(_) | Act::Pick(..) | Act::NextDisk(_) | Act::Insert(..) | Act::Recent(..) | Act::Eject(_) | Act::EjectHard(_) | Act::Eject35(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad | Act::Screenshot | Act::VidRec | Act::MakeDisk | Act::PasteStop | Act::Machine(_) | Act::Tape | Act::GsMemory(_) | Act::GsRom3(_) | Act::CpuView | Act::GrowUsb | Act::Configure | Act::Plug(_) | Act::MidiSelect | Act::MidiFront | Act::MidiMixer | Act::Mixer | Act::InputWin(_) => {
+                self.kept = (self.dropped, self.depth);
                 self.close();
                 return Some(act);
             }
@@ -1467,7 +1479,7 @@ pub(crate) mod tests {
             m.0.iter().filter_map(|i| match *i { Run(l, ..) | Todo(l, _) | Sub(l, ..) => Some(l), _ => None }).collect()
         }
         assert_eq!(BAR.map(|b| b.0), ["파일", "기종", "부팅", "설정", "도움말"]);
-        assert_eq!(names(&FILE), ["드라이브", "하드 디스크", "테이프", "화면 저장 (PNG)", "영상 녹화 (시작·멈춤)", PASTE]);
+        assert_eq!(names(&FILE), ["디스크", "드라이브", "하드 디스크", "테이프", "화면 저장 (PNG)", "영상 녹화 (시작·멈춤)", PASTE]);
         assert_eq!(names(&MODEL), ["기종 고르기", "슬롯 구성…", "PC 다시 시작", "PC 끄기"]);
         assert_eq!(names(&BOOT), ["멈춤 / 계속", "리셋 (Ctrl+Reset)", "콜드 부팅 (전원 다시 켜기)"]);
         assert_eq!(names(&CONFIG), ["시스템", "화면", "사운드", "입력 장치", "단축키 변경…"]);
@@ -1484,13 +1496,13 @@ pub(crate) mod tests {
             let v = View { system, files: &files, ..view() };
             let mut s = opened();
             // 드라이브 → 맨 아래 줄 → 넣기
-            let act = [ENTER, UP, ENTER, ENTER].iter().fold(None, |_, &a| s.key(Key::Ascii(a), &v));
+            let act = [DOWN, ENTER, UP, ENTER, ENTER].iter().fold(None, |_, &a| s.key(Key::Ascii(a), &v));
             assert_eq!(act, Some(want));
         }
         for no_hard in [false, true] {
             let v = View { system: System::C, no_hard, ..view() };
             let mut s = opened();
-            let act = [DOWN, ENTER, ENTER, ENTER].iter().fold(None, |_, &a| s.key(Key::Ascii(a), &v));
+            let act = [DOWN, DOWN, ENTER, ENTER, ENTER].iter().fold(None, |_, &a| s.key(Key::Ascii(a), &v));
             assert_eq!(act.is_some(), !no_hard);
         }
     }
@@ -1534,7 +1546,7 @@ pub(crate) mod tests {
     fn disabled_rows_never_run() {
         let mut s = opened();
         // 하드 디스크 1: 빈 채로는 꺼내기가 흐려 넣기 다음이 쓰기 금지
-        assert_eq!(keys(&mut s, &[DOWN, ENTER, ENTER, DOWN, ENTER]), Some(Act::ProtectHard(0)));
+        assert_eq!(keys(&mut s, &[DOWN, DOWN, ENTER, ENTER, DOWN, ENTER]), Some(Act::ProtectHard(0)));
         assert!(s.open);
     }
 
@@ -1606,7 +1618,7 @@ pub(crate) mod tests {
         let v = View { recent: Some(&r), ..view() };
         let mut s = State::new();
         s.key(Key::Fn(keys::F10), &v);
-        for a in [ENTER, ENTER, DOWN, ENTER] {
+        for a in [DOWN, ENTER, ENTER, DOWN, ENTER] {
             assert_eq!(s.key(Key::Ascii(a), &v), None);
         }
         assert_eq!(s.depth, 3);
@@ -1632,7 +1644,7 @@ pub(crate) mod tests {
     fn new_disk_dialog() {
         let mut s = opened();
         // 드라이브 → 드라이브 1 → 아래 새 디스크 만들기 (파일이 없으면 꺼내기는 흐림)
-        keys(&mut s, &[ENTER, ENTER, UP, ENTER]);
+        keys(&mut s, &[DOWN, ENTER, ENTER, UP, ENTER]);
         let nd = s.new_disk.expect("창");
         assert_eq!((nd.after, nd.name()), (1, "NEWDISK"));
         // 형식 → ProDOS, 이름 고치기, 넣지 않음
@@ -1672,6 +1684,7 @@ pub(crate) mod tests {
         let v = View { system: System::Gs, ..view() };
         let mut s = State::new();
         s.key(Key::Fn(keys::F10), &v);
+        s.key(Key::Ascii(DOWN), &v);
         s.key(Key::Ascii(ENTER), &v);
         s.key(Key::Ascii(ENTER), &v);
         assert_eq!(s.key(Key::Ascii(ENTER), &v), Some(Act::Browse(0)));

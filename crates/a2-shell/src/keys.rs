@@ -7,6 +7,7 @@ use crate::hotkeys;
 /// 세트 1 번호 (확장 키는 + 0x80)
 pub type Code = u8;
 
+pub const F1: Code = 0x3B;
 pub const F2: Code = 0x3C;
 pub const F3: Code = 0x3D;
 pub const F4: Code = 0x3E;

@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 테이프 창 (파일 ▸ 테이프) — X86MSX `shell/src/tapewin.rs` 를 옮김: 왼쪽 "최근 테이프" 꽂이, 오른쪽 카세트 녹음기.
 //! 넣기: 뚜껑이 열리고 → 테이프가 꽂이에서 날아와 들어가고 → 뚜껑이 닫힌다. 꺼내기: 그 반대. 되감기: 릴이 거꾸로 돌고 카운터가 줄어든다.
 //! X86MSX 와 다른 점: Apple II 는 모터 제어가 없어 재생·녹음·멈춤을 사람이 누르고, 창이 열린 채로 Apple 이 돈다.
@@ -78,6 +78,8 @@ pub enum Event {
     Close,
     /// 파일 고르기로
     Insert,
+    /// 넣는 움직임이 끝남 — 창이 사라지고 직전 메뉴 없이 화면으로 (X86MSX 순서)
+    Loaded,
     /// 꽂이의 n 번째 최근 테이프를 넣음
     Pick(u8),
     /// 빈 새 테이프
@@ -384,7 +386,10 @@ impl TapeWin {
     /// 움직임을 끝내고 그 끝에 할 일
     fn finish(&mut self) -> Event {
         match self.anim.take().map(|a| a.kind) {
-            None | Some(Move::Load) => Event::None,
+            None => Event::None,
+            // 빈 새 테이프는 창에 남는다 (녹음을 눌러야 하므로)
+            Some(Move::Load) if self.st.len == 0 => Event::None,
+            Some(Move::Load) => Event::Loaded,
             Some(Move::Out) => {
                 self.focus = Focus::Lid;
                 Event::Eject

@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 카세트 녹음기 — USB 의 `TAPES` 폴더의 `.wav` 를 넣고, 녹음한 것을 파일에 되돌려 쓴다. 창은 라이브러리의 `tapewin`.
 //! 저장은 디스크처럼: 멈추면 바로, 멈추지 않아도 신호가 그치면, 그리고 끄기·꺼내기·기종 바꾸기 전에. 파일은 통째로 한 번에 바꾼다 (끊겨도 옛것 또는 새것).
 
@@ -27,6 +27,8 @@ pub struct Tapes {
     win: Option<TapeWin>,
     /// 창에서 파일 고르기로 넘어감 (끝나면 창으로 돌아옴)
     picking: bool,
+    /// 창을 Esc 로 닫았다 (앱이 연 메뉴로 돌아간다)
+    back: bool,
     prefs: Prefs,
     saved_prefs: Prefs,
     name: Name,
@@ -58,7 +60,7 @@ pub fn scan(files: &mut Files, st: &mut Storage, list: &mut List) {
 impl Tapes {
     pub fn new(t: &BspToken) -> Option<Self> {
         let buf = hal::uefi::alloc_pages(t, CH, false)?;
-        Some(Self { win: None, picking: false, prefs: Prefs::default(), saved_prefs: Prefs::default(), name: Name::EMPTY, failed: false, small: None, now_ms: 0, buf })
+        Some(Self { win: None, picking: false, back: false, prefs: Prefs::default(), saved_prefs: Prefs::default(), name: Name::EMPTY, failed: false, small: None, now_ms: 0, buf })
     }
 
     /// 최근 테이프와 소리·빠르게를 읽는다
@@ -95,6 +97,11 @@ impl Tapes {
         }
         self.show(apple.tape());
         ""
+    }
+
+    /// Esc 로 닫았는지 (한 번만 참)
+    pub fn take_back(&mut self) -> bool {
+        core::mem::take(&mut self.back)
     }
 
     fn show(&mut self, tape: &Tape) {
@@ -139,8 +146,9 @@ impl Tapes {
         let mut note = "";
         match ev {
             Event::None => {}
-            Event::Close => {
+            Event::Close | Event::Loaded => {
                 self.win = None;
+                self.back = ev == Event::Close;
                 if let Some(st) = st {
                     self.save_prefs(files, st);
                 }

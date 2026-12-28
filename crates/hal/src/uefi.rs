@@ -498,6 +498,39 @@ pub fn timer_start(t: &BspToken, period_ms: u64, notify: TimerNotify) -> bool {
         set(ev, 1, period_ms * 10_000) == SUCCESS // TimerPeriodic = 1, 100 ns 단위
     }
 }
+/// [`timer_start_stoppable`] 로 건 주기 타이머 (펌웨어 이벤트 손잡이)
+pub struct TimerHandle(usize);
+
+/// [`timer_start`] 와 같되 나중에 [`timer_stop`] 으로 끌 수 있다 (부팅 타이틀처럼 잠깐만 도는 것).
+pub fn timer_start_stoppable(t: &BspToken, period_ms: u64, notify: TimerNotify) -> Option<TimerHandle> {
+    // SAFETY: CreateEvent(7)·SetTimer(8)·CloseEvent(11) 함수 모양은 규격대로. 종류 = EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK = 8.
+    unsafe {
+        let ce: extern "efiapi" fn(u32, usize, TimerNotify, *const c_void, *mut *mut c_void) -> Status = core::mem::transmute(bs_fn(t, 7));
+        let set: extern "efiapi" fn(*mut c_void, u32, u64) -> Status = core::mem::transmute(bs_fn(t, 8));
+        let close: extern "efiapi" fn(*mut c_void) -> Status = core::mem::transmute(bs_fn(t, 11));
+        let mut ev: *mut c_void = core::ptr::null_mut();
+        if ce(0x8000_0200, 8, notify, core::ptr::null(), &mut ev) != SUCCESS || ev.is_null() {
+            return None;
+        }
+        if set(ev, 1, period_ms * 10_000) != SUCCESS {
+            close(ev);
+            return None;
+        }
+        Some(TimerHandle(ev as usize))
+    }
+}
+
+/// [`timer_start_stoppable`] 로 건 타이머를 끄고 없앤다. 돌아온 뒤에는 알림 함수가 다시 불리지 않는다.
+pub fn timer_stop(t: &BspToken, h: TimerHandle) {
+    // SAFETY: SetTimer(8, TimerCancel = 0)·CloseEvent(11) 함수 모양은 규격대로. 손잡이는 위에서 만든 것이고 여기서 한 번만 닫는다(값으로 받아 없앰).
+    unsafe {
+        let set: extern "efiapi" fn(*mut c_void, u32, u64) -> Status = core::mem::transmute(bs_fn(t, 8));
+        let close: extern "efiapi" fn(*mut c_void) -> Status = core::mem::transmute(bs_fn(t, 11));
+        let ev = h.0 as *mut c_void;
+        set(ev, 0, 0);
+        close(ev);
+    }
+}
 /// 펌웨어 파일 시스템 볼륨 여러 개(목록·범위 읽기) — USB 고르기 펌웨어 길.
 #[path = "uefi_sfs.rs"]
 pub mod sfs;
@@ -613,6 +646,9 @@ static IMAGE: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
 /// UEFI 진입점(BSP)에서 펌웨어가 준 시스템 표로 단 한 번만 부른다.
 pub unsafe fn init(st: *mut SystemTable) -> BspToken {
     SYSTEM_TABLE.store(st, Ordering::Release);
+    // [오류 기록] 메인 코어의 번호를 기억한다
+    #[cfg(feature = "diag")]
+    BSP_APIC.store(apic_id(), Ordering::Release);
     // SAFETY: 호출자 약속(진입점에서 한 번).
     unsafe { BspToken::new() }
 }
@@ -626,6 +662,29 @@ pub unsafe fn init_with_image(st: *mut SystemTable, image: *mut c_void) -> BspTo
     // SAFETY: 호출자 약속.
     unsafe { init(st) }
 }
+
+// [오류 기록 시작]
+#[cfg(feature = "diag")]
+static BSP_APIC: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(u32::MAX);
+
+#[cfg(feature = "diag")]
+fn apic_id() -> u32 {
+    #[allow(unused_unsafe)]
+    // SAFETY: CPUID 잎 1 은 모든 x86-64 에 있다.
+    let r = unsafe { core::arch::x86_64::__cpuid(1) };
+    r.ebx >> 24
+}
+
+/// 패닉 처리기 전용: 지금이 메인 코어면 열쇠를 다시 만들어 준다 (그 뒤로는 멈추기만 한다)
+#[cfg(feature = "diag")]
+pub(crate) fn panic_token() -> Option<BspToken> {
+    if SYSTEM_TABLE.load(Ordering::Acquire).is_null() || BSP_APIC.load(Ordering::Acquire) != apic_id() {
+        return None;
+    }
+    // SAFETY: 메인 코어이고, 패닉한 코드는 다시 돌지 않는다.
+    Some(unsafe { BspToken::new() })
+}
+// [오류 기록 끝]
 
 pub(crate) fn image(_t: &BspToken) -> *mut c_void {
     IMAGE.load(Ordering::Acquire)
@@ -825,6 +884,25 @@ pub fn smbios_structs(t: &BspToken) -> Option<&'static [u8]> {
         let addr = rd32(e.add(0x18)) as usize;
         (addr != 0 && len > 0).then(|| core::slice::from_raw_parts(addr as *const u8, len))
     }
+}
+
+/// [`alloc_pages`]·[`alloc_u32`] 로 받은 메모리를 펌웨어에 돌려준다 (잠깐만 쓰는 큰 자리 — 부팅 타이틀).
+/// 받은 조각을 통째로(처음부터) 넘겨야 한다. 값으로 받아 없애므로 돌려준 뒤에는 쓸 길이 없다. 쪽 경계에서 시작하지 않으면 아무것도 안 하고 `false`.
+pub fn free_pages(t: &BspToken, mem: &'static mut [u8]) -> bool {
+    let (addr, pages) = (mem.as_mut_ptr() as usize, mem.len().div_ceil(4096));
+    if addr == 0 || addr % 4096 != 0 || pages == 0 {
+        return false;
+    }
+    // SAFETY: FreePages(3) 함수 모양은 규격대로. `mem` 은 AllocatePages 가 준 영역의 처음부터이고(위 약속), 유일한 빌림을 값으로 받아 여기서 끝낸다.
+    let f: extern "efiapi" fn(u64, usize) -> Status = unsafe { core::mem::transmute(bs_fn(t, 3)) };
+    f(addr as u64, pages) == SUCCESS
+}
+
+/// [`free_pages`] 의 32비트 판.
+pub fn free_u32(t: &BspToken, mem: &'static mut [u32]) -> bool {
+    let n = mem.len() * 4;
+    // SAFETY: 같은 메모리를 바이트로 다시 본다 — 유일한 빌림을 값으로 받았으므로 겹치는 빌림이 없다.
+    free_pages(t, unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr().cast::<u8>(), n) })
 }
 
 /// [`alloc_pages`] 의 32비트 판 (화면 뒷버퍼 — 화소 `n` 개).

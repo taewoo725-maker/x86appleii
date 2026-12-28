@@ -36,5 +36,6 @@ pub mod tapelist;
 pub mod tapewin;
 pub mod sysview;
 pub mod textbuf;
+pub mod title;
 pub mod uifont;
 pub mod vidrec;

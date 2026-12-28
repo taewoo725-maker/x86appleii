@@ -23,13 +23,14 @@ path = "src/lib.rs"
 [dependencies]
 a2-core = { path = "../a2-core" }
 a2-midi = { path = "../a2-midi" }
+# 부팅 타이틀(title.rs)이 글꼴·PNG 풀기를 쓴다
+a2-midiwin = { path = "../a2-midiwin" }
 
 # 아래는 UEFI 앱(main.rs)만 쓴다.
 [target.'cfg(target_os = "uefi")'.dependencies]
 drvabi = { path = "../drvabi" }
 drvmgr = { path = "../drvmgr" }
 fs = { path = "../fs" }
-a2-midiwin = { path = "../a2-midiwin" }
 hal = { path = "../hal" }
 io-boot = { path = "../io-boot" }
 io-svc = { path = "../io-svc" }

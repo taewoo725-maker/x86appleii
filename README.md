@@ -101,7 +101,7 @@ MIDI 카드가 없을 때는 **Home** 으로 음원을 고릅니다 (롬이 없�
 ## 써 보기
 
 1. 64비트 PC (UEFI), FAT32 USB 메모리, 키보드를 준비합니다.
-2. 릴리스의 `전체파일` zip 을 USB 맨 위에 풉니다.
+2. 릴리스의 `full` zip 을 USB 맨 위에 풉니다.
 3. PC 설정에서 Secure Boot 와 CSM 을 끄고 USB 로 부팅합니다.
 4. 디스크 이미지는 `Storage Device\DISK\`, 하드 이미지는 `Storage Device\HARDDISK\` 에 넣습니다.
 

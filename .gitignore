@@ -22,3 +22,9 @@ desktop.ini
 *.hdv
 *.2mg
 *.woz
+
+# 작업 기록(화면 사진·세션 보고·메뉴안)은 PC 에만 둔다
+/화면/
+/docs/화면/
+/docs/세션보고/
+/docs/메뉴안.md

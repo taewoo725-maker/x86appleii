@@ -1,18 +1,24 @@
-build/
-*.o
-*.img
-*.img.zip
-# Apple ROM · 디스크 이미지는 올리지 않음
-*.ROM
+# 빌드 산출물
+target/
+__pycache__/
+*.pyc
+
+# 배포 폴더와 시험 USB: Apple ROM·음원 ROM 이 들어 있어 올리지 않는다
+/x86appleii-r v*/
+/시험USB/
+
+# 로그·편집기 잡파일
+*.log
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
+
+# 혹시 섞이는 ROM·디스크
 *.rom
 *.dsk
-*.DSK
-*.do
 *.po
-*.nib
-*.woz
-*.WOZ
-*.2mg
+*.do
 *.hdv
-*.HDV
-SystemROMS/
+*.2mg
+*.woz

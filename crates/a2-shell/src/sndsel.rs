@@ -1,0 +1,735 @@
+// made in Kim.T.W. 수정일 : 2026-12-26
+//! 소리 백엔드 고르기 — HDA → USB audio → virtio-snd 차례로 열어 보고, 앞이 안 되면 다음으로, 전부 안 되면 "지원 안 함".
+//! 펌웨어를 모르는 부분만 여기(호스트에서 시험): 차례·사용자 안내 줄·세 백엔드를 하나로 묶는 [`Multi`](`AudioOut` 위임).
+//! 하드웨어 어댑터(HDA·USB·virtio-snd 를 `AudioOut` 으로)와 실제로 여는 일은 `main.rs`. 설계: `docs\사운드_백엔드_셸연결_20261129.md`.
+//!
+//! 실행 중 바꾸기(2026-12-19): [`Switch`] 가 열린 백엔드를 **모두** 들고 하나만 소리를 낸다. USB 소리 장치가 꽂히면 출력 장치 목록에 바로 보이고
+//! "자동"이면 곧바로 USB 로, 빠지면 곧바로 HDA 로 돌아간다([`want`]). 없는 출력(HDMI 없는 PC 의 HDMI 등)은 목록에 안 보인다([`entries`]).
+
+use crate::audio::AudioOut;
+use core::fmt::{self, Write};
+
+/// 소리 백엔드 종류 (열어 보는 차례 = [`ORDER`])
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Hda,
+    Usb,
+    Virtio,
+}
+
+/// 열어 보는 차례. 앞이 안 되면 다음.
+pub const ORDER: [Kind; 3] = [Kind::Hda, Kind::Usb, Kind::Virtio];
+
+impl Kind {
+    /// 사용자 안내 줄에 쓰는 이름
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Hda => "HDA",
+            Kind::Usb => "USB audio",
+            Kind::Virtio => "virtio-snd",
+        }
+    }
+}
+
+/// 백엔드를 못 연 이유
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Miss {
+    /// 그런 장치가 없다
+    Absent,
+    /// 장치는 있는데 열지 못했다(짧은 영어 이유)
+    Failed(&'static str),
+}
+
+/// 고른 결과: 열린 백엔드(없으면 `None`)와 앞에서 못 연 것들(차례대로)
+pub struct Picked<D> {
+    pub dev: Option<(Kind, D)>,
+    pub misses: [Option<(Kind, Miss)>; 3],
+}
+
+/// `open` 에게 차례대로 [`ORDER`] 의 백엔드를 열어 보게 하고 처음 열린 것을 돌려준다. 하나가 열리면 그 뒤 것은 시도하지 않는다
+/// (뒤 백엔드가 장치를 건드리지 않게 — 예: HDA 가 되는데 virtio-snd 를 넘겨받지 않음).
+pub fn pick<D>(mut open: impl FnMut(Kind) -> Result<D, Miss>) -> Picked<D> {
+    let mut misses = [None; 3];
+    for (i, &k) in ORDER.iter().enumerate() {
+        match open(k) {
+            Ok(d) => {
+                return Picked {
+                    dev: Some((k, d)),
+                    misses,
+                };
+            }
+            Err(m) => misses[i] = Some((k, m)),
+        }
+    }
+    Picked { dev: None, misses }
+}
+
+impl<D> Picked<D> {
+    /// 열린 백엔드 종류
+    pub fn kind(&self) -> Option<Kind> {
+        self.dev.as_ref().map(|d| d.0)
+    }
+}
+
+/// 부팅 화면에 한 줄로 알리는 글 (끝에 줄 바꿈 없음). 유선·무선 안내 줄과 같은 꼴:
+/// - 열림: `sound: HDA` / 앞이 안 됐으면 `sound: USB audio (not usable: HDA none)`
+/// - 전부 안 됨: `sound: not supported on this PC (HDA none, USB audio none, virtio-snd none) - running without sound`
+pub fn write_summary<D>(w: &mut impl Write, p: &Picked<D>) -> fmt::Result {
+    let mut first = true;
+    let mut list = |w: &mut dyn Write, open: &str, close: &str| -> fmt::Result {
+        w.write_str(open)?;
+        for (k, m) in p.misses.iter().flatten() {
+            if !first {
+                w.write_str(", ")?;
+            }
+            first = false;
+            match m {
+                Miss::Absent => write!(w, "{} none", k.name())?,
+                Miss::Failed(why) => write!(w, "{} {}", k.name(), why)?,
+            }
+        }
+        w.write_str(close)
+    };
+    match p.kind() {
+        Some(k) => {
+            write!(w, "sound: {}", k.name())?;
+            if p.misses.iter().flatten().next().is_some() {
+                list(w, " (not usable: ", ")")?;
+            }
+            Ok(())
+        }
+        None => {
+            w.write_str("sound: not supported on this PC")?;
+            list(w, " (", ")")?;
+            w.write_str(" - running without sound")
+        }
+    }
+}
+
+/// 저장값 `AudioOut` (9.0.23: 0 자동 · 1 스피커·라인 · 2 HDMI · 3 이어폰, R: 4 USB 소리 장치)
+pub const OUT_AUTO: u8 = 0;
+pub const OUT_SPEAKER: u8 = 1;
+pub const OUT_HDMI: u8 = 2;
+pub const OUT_EARPHONE: u8 = 3;
+pub const OUT_USB: u8 = 4;
+
+/// 이 PC 에 지금 있는 소리 출력
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Present {
+    /// HDA 아날로그(스피커·라인·이어폰)
+    pub speaker: bool,
+    /// HDA 디지털(HDMI·DP)
+    pub hdmi: bool,
+    /// USB 소리 장치가 꽂혀 있음
+    pub usb: bool,
+    /// virtio-snd (가상 PC)
+    pub virtio: bool,
+}
+
+impl Present {
+    /// 창에 넘기는 비트 (1 스피커 · 2 HDMI · 4 USB · 8 virtio)
+    pub const fn bits(self) -> u8 {
+        self.speaker as u8 | (self.hdmi as u8) << 1 | (self.usb as u8) << 2 | (self.virtio as u8) << 3
+    }
+    pub const fn from_bits(b: u8) -> Self {
+        Self {
+            speaker: b & 1 != 0,
+            hdmi: b & 2 != 0,
+            usb: b & 4 != 0,
+            virtio: b & 8 != 0,
+        }
+    }
+}
+
+/// 출력 장치 목록의 줄
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    Auto,
+    Speaker,
+    Hdmi,
+    Usb,
+}
+
+impl Entry {
+    /// 이 줄을 고르면 저장되는 값
+    pub const fn value(self) -> u8 {
+        match self {
+            Entry::Auto => OUT_AUTO,
+            Entry::Speaker => OUT_SPEAKER,
+            Entry::Hdmi => OUT_HDMI,
+            Entry::Usb => OUT_USB,
+        }
+    }
+}
+
+/// 목록에 보일 줄 (차례대로, 앞 `n` 개): "자동"은 늘, 나머지는 이 PC 에 있는 것만
+pub fn entries(p: Present) -> ([Entry; 4], usize) {
+    let mut e = [Entry::Auto; 4];
+    let mut n = 1;
+    for (ok, x) in [(p.speaker, Entry::Speaker), (p.hdmi, Entry::Hdmi), (p.usb, Entry::Usb)] {
+        if ok {
+            e[n] = x;
+            n += 1;
+        }
+    }
+    (e, n)
+}
+
+/// 저장값이 가리키는 줄. 그 장치가 지금 없으면 "자동" (저장값은 그대로 둔다 — 화면 출력 `VideoOut` 과 같음: 다시 꽂으면 그것으로)
+pub fn shown(v: u8, p: Present) -> Entry {
+    match v {
+        OUT_SPEAKER | OUT_EARPHONE if p.speaker => Entry::Speaker,
+        OUT_HDMI if p.hdmi => Entry::Hdmi,
+        OUT_USB if p.usb => Entry::Usb,
+        _ => Entry::Auto,
+    }
+}
+
+/// ←·→(`step` −1·+1): 보이는 줄 안에서 다음 줄의 저장값
+pub fn cycle(v: u8, p: Present, step: i32) -> u8 {
+    let (e, n) = entries(p);
+    let i = e[..n].iter().position(|&x| x == shown(v, p)).unwrap_or(0);
+    e[(i as i32 + step).rem_euclid(n as i32) as usize].value()
+}
+
+/// 지금 소리를 낼 백엔드: USB 를 골랐거나 "자동"이면 USB(꽂혀 있을 때), 아니면 HDA, HDA 가 없으면 virtio-snd. 낼 곳이 없으면 `None`.
+/// 고른 장치가 없으면 "자동"처럼 ([`shown`]).
+pub fn want(v: u8, p: Present, hda: bool) -> Option<Kind> {
+    let base = if hda {
+        Some(Kind::Hda)
+    } else if p.virtio {
+        Some(Kind::Virtio)
+    } else {
+        None
+    };
+    match shown(v, p) {
+        Entry::Usb => Some(Kind::Usb),
+        Entry::Auto if p.usb => Some(Kind::Usb),
+        Entry::Auto => base,
+        Entry::Speaker | Entry::Hdmi => base,
+    }
+}
+
+/// 지금 소리가 나는 줄 (창의 "소리 남" 표시): USB → USB 줄, HDA → 디지털이면 HDMI 줄·아니면 스피커 줄, virtio-snd·없음 → `None`
+pub fn playing(active: Option<Kind>, digital: bool) -> Option<Entry> {
+    match active? {
+        Kind::Usb => Some(Entry::Usb),
+        Kind::Hda if digital => Some(Entry::Hdmi),
+        Kind::Hda => Some(Entry::Speaker),
+        Kind::Virtio => None,
+    }
+}
+
+/// 열린 백엔드를 모두 들고 하나(`active`)만 소리를 내게 한다 — 실행 중에 HDA ↔ USB 를 다시 열지 않고 바꾼다.
+/// 안 쓰는 쪽도 열린 채 둬서(HDA 는 0 을 재생) USB 가 빠지면 곧바로 돌아갈 수 있다. `AudioOut` 은 `active` 에게만 위임한다.
+pub struct Switch<H, U, V> {
+    pub hda: Option<H>,
+    pub usb: Option<U>,
+    pub virtio: Option<V>,
+    active: Kind,
+}
+
+macro_rules! act {
+    ($s:expr, $get:ident, $d:ident => $e:expr, $none:expr) => {
+        match $s.active {
+            Kind::Hda => match $s.hda.$get() {
+                Some($d) => $e,
+                None => $none,
+            },
+            Kind::Usb => match $s.usb.$get() {
+                Some($d) => $e,
+                None => $none,
+            },
+            Kind::Virtio => match $s.virtio.$get() {
+                Some($d) => $e,
+                None => $none,
+            },
+        }
+    };
+}
+
+impl<H, U, V> Switch<H, U, V> {
+    /// 들고 있는 것 중 `active` 로 시작 (그것이 없으면 HDA → USB → virtio 차례로 있는 것). 하나도 없으면 `None`.
+    pub fn new(hda: Option<H>, usb: Option<U>, virtio: Option<V>, active: Kind) -> Option<Self> {
+        let mut s = Self {
+            hda,
+            usb,
+            virtio,
+            active,
+        };
+        if !s.has(active) {
+            s.active = *ORDER.iter().find(|&&k| s.has(k))?;
+        }
+        Some(s)
+    }
+
+    /// 지금 소리를 내는 백엔드
+    pub fn kind(&self) -> Kind {
+        self.active
+    }
+
+    /// 그 백엔드를 들고 있나
+    pub fn has(&self, k: Kind) -> bool {
+        match k {
+            Kind::Hda => self.hda.is_some(),
+            Kind::Usb => self.usb.is_some(),
+            Kind::Virtio => self.virtio.is_some(),
+        }
+    }
+}
+
+impl<H: AudioOut, U: AudioOut, V: AudioOut> Switch<H, U, V> {
+    /// 소리를 `k` 로 옮긴다: 지금 것의 링은 재생 위치 뒤부터 짧게 줄여 0 으로([`crate::audio::fade_out_ring`] — 딱 소리·남은 소리 없이),
+    /// 그다음 `k` 가 소리를 낸다. 쓰는 쪽(`Writer`)은 [`crate::audio::Writer::switched`] 로 자리를 새로 맞춰야 한다. 바꿨으면 `true`.
+    pub fn switch_to(&mut self, k: Kind) -> bool {
+        if k == self.active || !self.has(k) {
+            return false;
+        }
+        act!(self, as_mut, d => crate::audio::fade_out_ring(d), ());
+        self.active = k;
+        true
+    }
+}
+
+impl<H: AudioOut, U: AudioOut, V: AudioOut> AudioOut for Switch<H, U, V> {
+    fn raw_pos(&self) -> u32 {
+        act!(self, as_ref, d => d.raw_pos(), 0)
+    }
+    fn running(&self) -> bool {
+        act!(self, as_ref, d => d.running(), false)
+    }
+    fn reopen(&mut self) -> bool {
+        act!(self, as_mut, d => d.reopen(), false)
+    }
+    fn digital(&self) -> bool {
+        act!(self, as_ref, d => d.digital(), false)
+    }
+    fn ring(&mut self) -> &mut [i16] {
+        act!(self, as_mut, d => d.ring(), &mut [])
+    }
+    fn flush(&mut self, first: usize, count: usize) {
+        act!(self, as_mut, d => d.flush(first, count), ());
+    }
+    fn poll(&mut self) {
+        act!(self, as_mut, d => d.poll(), ());
+    }
+}
+
+/// 세 백엔드를 하나로: 고른 하나만 `AudioOut` 으로 위임한다. 어댑터 타입은 `main.rs`(UEFI)가 넣고, 호스트 시험은 가짜 장치를 넣는다.
+pub enum Multi<H, U, V> {
+    Hda(H),
+    Usb(U),
+    Virtio(V),
+}
+
+impl<H, U, V> Multi<H, U, V> {
+    pub fn kind(&self) -> Kind {
+        match self {
+            Multi::Hda(_) => Kind::Hda,
+            Multi::Usb(_) => Kind::Usb,
+            Multi::Virtio(_) => Kind::Virtio,
+        }
+    }
+}
+
+macro_rules! each {
+    ($s:expr, $d:ident => $e:expr) => {
+        match $s {
+            Multi::Hda($d) => $e,
+            Multi::Usb($d) => $e,
+            Multi::Virtio($d) => $e,
+        }
+    };
+}
+
+impl<H: AudioOut, U: AudioOut, V: AudioOut> AudioOut for Multi<H, U, V> {
+    fn raw_pos(&self) -> u32 {
+        each!(self, d => d.raw_pos())
+    }
+    fn running(&self) -> bool {
+        each!(self, d => d.running())
+    }
+    fn reopen(&mut self) -> bool {
+        each!(self, d => d.reopen())
+    }
+    fn digital(&self) -> bool {
+        each!(self, d => d.digital())
+    }
+    fn ring(&mut self) -> &mut [i16] {
+        each!(self, d => d.ring())
+    }
+    fn flush(&mut self, first: usize, count: usize) {
+        each!(self, d => d.flush(first, count));
+    }
+    fn poll(&mut self) {
+        each!(self, d => d.poll());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::{RING_FRAMES, Writer, silence_ring};
+    use alloc_free::Buf;
+
+    /// 짧은 글 버퍼 (`no_std` 시험용, 힙 없이)
+    mod alloc_free {
+        pub struct Buf(pub [u8; 160], pub usize);
+        impl core::fmt::Write for Buf {
+            fn write_str(&mut self, s: &str) -> core::fmt::Result {
+                let e = self.1 + s.len();
+                self.0
+                    .get_mut(self.1..e)
+                    .ok_or(core::fmt::Error)?
+                    .copy_from_slice(s.as_bytes());
+                self.1 = e;
+                Ok(())
+            }
+        }
+        impl Buf {
+            pub fn new() -> Self {
+                Buf([0; 160], 0)
+            }
+            pub fn as_str(&self) -> &str {
+                core::str::from_utf8(&self.0[..self.1]).unwrap()
+            }
+        }
+    }
+
+    /// 가짜 백엔드: 이름표를 달고, 호출 횟수를 센다. 재생 위치는 프레임마다 `step` 프레임씩.
+    struct Fake {
+        tag: u8,
+        ring: Vec<i16>,
+        pos: u32,
+        reopens: u32,
+        polls: u32,
+        flushes: u32,
+        alive: bool,
+        digital: bool,
+    }
+    impl Fake {
+        fn new(tag: u8) -> Self {
+            Fake {
+                tag,
+                ring: vec![0; RING_FRAMES as usize * 2],
+                pos: 0,
+                reopens: 0,
+                polls: 0,
+                flushes: 0,
+                alive: true,
+                digital: false,
+            }
+        }
+    }
+    impl AudioOut for Fake {
+        fn raw_pos(&self) -> u32 {
+            self.pos * 4
+        }
+        fn running(&self) -> bool {
+            self.alive
+        }
+        fn reopen(&mut self) -> bool {
+            self.reopens += 1;
+            self.alive
+        }
+        fn digital(&self) -> bool {
+            self.digital
+        }
+        fn ring(&mut self) -> &mut [i16] {
+            &mut self.ring
+        }
+        fn flush(&mut self, _: usize, _: usize) {
+            self.flushes += 1;
+        }
+        fn poll(&mut self) {
+            self.polls += 1;
+        }
+    }
+
+    type M = Multi<Fake, Fake, Fake>;
+
+    #[test]
+    fn order_is_hda_then_usb_then_virtio() {
+        assert_eq!(ORDER, [Kind::Hda, Kind::Usb, Kind::Virtio]);
+        let mut seen = Vec::new();
+        let p = pick::<()>(|k| {
+            seen.push(k);
+            Err(Miss::Absent)
+        });
+        assert_eq!(seen, ORDER);
+        assert!(p.dev.is_none() && p.kind().is_none());
+    }
+
+    #[test]
+    fn first_working_backend_wins_and_later_ones_are_not_touched() {
+        for (win, tried) in [(Kind::Hda, 1), (Kind::Usb, 2), (Kind::Virtio, 3)] {
+            let mut n = 0;
+            let p = pick(|k| {
+                n += 1;
+                if k == win {
+                    Ok(k.name())
+                } else {
+                    Err(Miss::Absent)
+                }
+            });
+            assert_eq!(p.kind(), Some(win));
+            assert_eq!(p.dev.as_ref().unwrap().1, win.name());
+            assert_eq!(
+                n, tried,
+                "{win:?} 가 열리면 그 뒤 백엔드는 열어 보지 않는다"
+            );
+        }
+    }
+
+    #[test]
+    fn failure_reasons_are_kept_in_order() {
+        let p = pick(|k| match k {
+            Kind::Hda => Err(Miss::Failed("no codec")),
+            Kind::Usb => Err(Miss::Absent),
+            Kind::Virtio => Ok(7u8),
+        });
+        assert_eq!(p.kind(), Some(Kind::Virtio));
+        assert_eq!(p.misses[0], Some((Kind::Hda, Miss::Failed("no codec"))));
+        assert_eq!(p.misses[1], Some((Kind::Usb, Miss::Absent)));
+        assert_eq!(p.misses[2], None, "열린 백엔드는 못 연 목록에 없다");
+    }
+
+    #[test]
+    fn summary_lines() {
+        let mut b = Buf::new();
+        write_summary(
+            &mut b,
+            &pick(|k| {
+                if k == Kind::Hda {
+                    Ok(())
+                } else {
+                    Err(Miss::Absent)
+                }
+            }),
+        )
+        .unwrap();
+        assert_eq!(b.as_str(), "sound: HDA");
+
+        let mut b = Buf::new();
+        let p = pick(|k| match k {
+            Kind::Hda => Err(Miss::Failed("no codec")),
+            Kind::Usb => Ok(()),
+            Kind::Virtio => unreachable!(),
+        });
+        write_summary(&mut b, &p).unwrap();
+        assert_eq!(b.as_str(), "sound: USB audio (not usable: HDA no codec)");
+
+        let mut b = Buf::new();
+        let p = pick::<()>(|k| {
+            if k == Kind::Usb {
+                Err(Miss::Failed("start failed"))
+            } else {
+                Err(Miss::Absent)
+            }
+        });
+        write_summary(&mut b, &p).unwrap();
+        assert_eq!(
+            b.as_str(),
+            "sound: not supported on this PC (HDA none, USB audio start failed, virtio-snd none) - running without sound"
+        );
+    }
+
+    #[test]
+    fn multi_delegates_to_the_chosen_backend_only() {
+        for (m, kind) in [
+            (M::Hda(Fake::new(1)), Kind::Hda),
+            (M::Usb(Fake::new(2)), Kind::Usb),
+            (M::Virtio(Fake::new(3)), Kind::Virtio),
+        ] {
+            let mut m = m;
+            assert_eq!(m.kind(), kind);
+            m.poll();
+            m.flush(0, 10);
+            assert!(m.reopen());
+            let (polls, flushes, reopens, tag) =
+                each!(&m, d => (d.polls, d.flushes, d.reopens, d.tag));
+            assert_eq!((polls, flushes, reopens), (1, 1, 1));
+            assert_eq!(
+                tag as usize,
+                ORDER.iter().position(|&k| k == kind).unwrap() + 1
+            );
+            assert_eq!(m.ring().len(), RING_FRAMES as usize * 2);
+        }
+        let mut d = Fake::new(0);
+        d.pos = 10;
+        d.digital = true;
+        d.alive = false;
+        let m = M::Usb(d);
+        assert_eq!(m.raw_pos(), 40);
+        assert!(m.digital());
+        assert!(!m.running());
+    }
+
+    /// 어느 백엔드든 `Writer` 가 같은 길로 쓴다: 소리가 링에 들어가고 지연이 목표 근처에 머문다
+    #[test]
+    fn writer_works_over_every_backend() {
+        let tone: Vec<i16> = (0..801)
+            .map(|i| if (i / 55) % 2 == 0 { 3000 } else { -3000 })
+            .collect();
+        for mut dev in [
+            M::Hda(Fake::new(1)),
+            M::Usb(Fake::new(2)),
+            M::Virtio(Fake::new(3)),
+        ] {
+            let mut w = Writer::new(false);
+            for _ in 0..200 {
+                w.write(&mut dev, &tone, 70, false);
+                each!(&mut dev, d => d.pos = (d.pos + 801) % RING_FRAMES as u32);
+            }
+            assert_eq!(w.under, 0, "{:?}", dev.kind());
+            assert_eq!(w.over, 0, "{:?}", dev.kind());
+            assert!(
+                dev.ring().iter().any(|&s| s != 0),
+                "{:?}: 소리가 링에 들어가야 함",
+                dev.kind()
+            );
+            let flushes = each!(&dev, d => d.flushes);
+            assert!(flushes >= 200, "프레임마다 flush");
+            silence_ring(&mut dev);
+            assert!(dev.ring().iter().all(|&s| s == 0));
+        }
+    }
+
+    /// 소리 없는 PC(전부 안 열림)에서도 에뮬레이터가 멈추지 않는 길: 장치 없이 고르면 `dev` 가 없고, 호출 쪽은 소리를 안 쓴다.
+    #[test]
+    fn no_backend_means_no_device_and_no_panic() {
+        let p = pick::<M>(|_| Err(Miss::Failed("boom")));
+        assert!(p.dev.is_none());
+        assert!(p.misses.iter().all(Option::is_some));
+        let mut b = Buf::new();
+        write_summary(&mut b, &p).unwrap();
+        assert!(b.as_str().starts_with("sound: not supported on this PC"));
+    }
+
+    const SPK: Present = Present { speaker: true, hdmi: false, usb: false, virtio: false };
+
+    /// 목록: 자동은 늘, 나머지는 있는 것만 (HDMI 없는 PC 에 HDMI 줄 없음, USB 는 꽂힌 동안만)
+    #[test]
+    fn list_shows_only_present_outputs() {
+        let l = |p: Present| {
+            let (e, n) = entries(p);
+            e[..n].to_vec()
+        };
+        assert_eq!(l(Present::default()), [Entry::Auto]);
+        assert_eq!(l(SPK), [Entry::Auto, Entry::Speaker]);
+        assert_eq!(l(Present { hdmi: true, ..SPK }), [Entry::Auto, Entry::Speaker, Entry::Hdmi]);
+        assert_eq!(l(Present { usb: true, ..SPK }), [Entry::Auto, Entry::Speaker, Entry::Usb]);
+        assert_eq!(
+            l(Present { hdmi: true, usb: true, ..SPK }),
+            [Entry::Auto, Entry::Speaker, Entry::Hdmi, Entry::Usb]
+        );
+        assert_eq!(Present::from_bits(Present { usb: true, virtio: true, ..SPK }.bits()), Present { usb: true, virtio: true, ..SPK });
+    }
+
+    /// 저장값이 없는 장치를 가리키면 "자동"으로 보이고 자동처럼 돈다 (저장값은 그대로)
+    #[test]
+    fn saved_choice_absent_acts_as_auto() {
+        assert_eq!(shown(OUT_USB, SPK), Entry::Auto);
+        assert_eq!(shown(OUT_HDMI, SPK), Entry::Auto);
+        assert_eq!(shown(OUT_EARPHONE, SPK), Entry::Speaker);
+        assert_eq!(want(OUT_USB, SPK, true), Some(Kind::Hda));
+        assert_eq!(want(OUT_HDMI, Present::default(), false), None);
+        // HDA 가 없고 virtio-snd 만 (가상 PC)
+        assert_eq!(want(OUT_AUTO, Present { virtio: true, ..Present::default() }, false), Some(Kind::Virtio));
+    }
+
+    /// 자동: USB 가 꽂히면 USB, 빠지면 HDA. USB 를 고르면 USB, 스피커를 고르면 USB 가 있어도 HDA
+    #[test]
+    fn switching_follows_attach_detach_and_choice() {
+        let usb = Present { usb: true, ..SPK };
+        assert_eq!(want(OUT_AUTO, SPK, true), Some(Kind::Hda));
+        assert_eq!(want(OUT_AUTO, usb, true), Some(Kind::Usb));
+        assert_eq!(want(OUT_USB, usb, true), Some(Kind::Usb));
+        assert_eq!(want(OUT_USB, SPK, true), Some(Kind::Hda), "빠지면 곧바로 HDA");
+        assert_eq!(want(OUT_SPEAKER, usb, true), Some(Kind::Hda));
+        assert_eq!(want(OUT_AUTO, usb, false), Some(Kind::Usb), "HDA 없는 PC 도 USB 로");
+        // ←/→ 돌기: 보이는 줄 안에서만
+        assert_eq!(cycle(OUT_AUTO, usb, 1), OUT_SPEAKER);
+        assert_eq!(cycle(OUT_SPEAKER, usb, 1), OUT_USB);
+        assert_eq!(cycle(OUT_USB, usb, 1), OUT_AUTO);
+        assert_eq!(cycle(OUT_AUTO, usb, -1), OUT_USB);
+        assert_eq!(cycle(OUT_USB, SPK, 1), OUT_SPEAKER, "없는 USB 는 자동으로 보고 다음");
+        assert_eq!(playing(Some(Kind::Usb), false), Some(Entry::Usb));
+        assert_eq!(playing(Some(Kind::Hda), true), Some(Entry::Hdmi));
+        assert_eq!(playing(Some(Kind::Hda), false), Some(Entry::Speaker));
+        assert_eq!(playing(None, false), None);
+    }
+
+    /// 바꾸기: 소리는 고른 하나로만 가고, 앞 장치 링은 0 으로 줄여 꺼진다(남는 소리 없음). 새 장치로 쓰기가 모자람 없이 이어진다
+    #[test]
+    fn switch_silences_old_ring_and_writer_follows_new_device() {
+        type S = Switch<Fake, Fake, Fake>;
+        let mut s = S::new(Some(Fake::new(1)), Some(Fake::new(2)), None, Kind::Hda).unwrap();
+        assert!(S::new(None, None, None, Kind::Hda).is_none());
+        assert_eq!(S::new(None, Some(Fake::new(2)), None, Kind::Hda).unwrap().kind(), Kind::Usb, "없는 것을 고르면 있는 것으로");
+        let tone: Vec<i16> = (0..801).map(|i| if (i / 55) % 2 == 0 { 3000 } else { -3000 }).collect();
+        let mut w = Writer::new(false);
+        let step = |s: &mut S| {
+            let k = s.kind();
+            let d = match k {
+                Kind::Hda => s.hda.as_mut().unwrap(),
+                Kind::Usb => s.usb.as_mut().unwrap(),
+                Kind::Virtio => s.virtio.as_mut().unwrap(),
+            };
+            d.pos = (d.pos + 801) % RING_FRAMES as u32;
+        };
+        for _ in 0..100 {
+            w.write(&mut s, &tone, 70, false);
+            step(&mut s);
+        }
+        assert!(s.hda.as_ref().unwrap().ring.iter().any(|&x| x != 0));
+        assert!(s.usb.as_ref().unwrap().ring.iter().all(|&x| x == 0), "안 쓰는 USB 에는 소리가 안 감");
+        assert!(!s.switch_to(Kind::Hda) && !s.switch_to(Kind::Virtio), "같은 것·없는 것으로는 안 바뀜");
+        // USB 가 꽂혀 돌기 시작 → 넘어감
+        s.usb.as_mut().unwrap().pos = 3000;
+        assert!(s.switch_to(Kind::Usb));
+        w.switched(false);
+        let hda = s.hda.as_ref().unwrap();
+        let guard = 256usize; // 재생 위치 바로 뒤 CLR_GUARD 프레임은 이미 나가는 중이라 그대로
+        let p0 = hda.pos as usize;
+        let tail = (0..RING_FRAMES as usize - guard - crate::audio::SWITCH_FADE as usize)
+            .map(|k| (p0 + guard + crate::audio::SWITCH_FADE as usize + k) % RING_FRAMES as usize);
+        assert!(tail.clone().all(|f| hda.ring[f * 2] == 0 && hda.ring[f * 2 + 1] == 0), "앞 장치 링은 줄인 뒤 0");
+        let (u0, h0) = (w.under, s.hda.as_ref().unwrap().polls);
+        for _ in 0..200 {
+            w.write(&mut s, &tone, 70, false);
+            step(&mut s);
+        }
+        assert_eq!(w.under, u0, "바꾼 뒤 모자람 없음");
+        assert_eq!(w.over, 0);
+        assert_eq!(s.hda.as_ref().unwrap().polls, h0, "안 쓰는 HDA 는 건드리지 않음");
+        assert!(s.usb.as_ref().unwrap().ring.iter().any(|&x| x != 0), "소리는 USB 로");
+        // 첫 쓰기는 0 에서 키워 올림 (딱 소리 없음): 새 자리 = 위치 + 목표 지연 → 그 첫 표본은 0
+        // 돌아가기 (USB 빠짐)
+        assert!(s.switch_to(Kind::Hda));
+        w.switched(false);
+        for _ in 0..200 {
+            w.write(&mut s, &tone, 70, false);
+            step(&mut s);
+        }
+        assert_eq!(w.under, u0, "돌아간 뒤에도 모자람 없음");
+    }
+
+    /// 위치가 멈춘 장치(고장): Writer 가 다시 열기를 불러 보고, 안 되면 추정 위치로 계속 간다(멈추지 않는다)
+    #[test]
+    fn dead_backend_falls_back_to_estimated_position_without_hanging() {
+        let mut dev = M::Usb({
+            let mut f = Fake::new(2);
+            f.alive = false;
+            f
+        });
+        let mut w = Writer::new(false);
+        let tone = vec![1000i16; 801];
+        for _ in 0..600 {
+            w.write(&mut dev, &tone, 70, false); // 위치(0)는 안 움직임
+        }
+        let reopens = each!(&dev, d => d.reopens);
+        assert!((1..=3).contains(&reopens), "다시 열기 {reopens} 번");
+        assert!(w.estimated, "다시 열기가 안 되면 추정 위치로");
+    }
+}

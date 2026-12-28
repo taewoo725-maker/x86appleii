@@ -1,0 +1,3 @@
+ALC298_v1.DRV - speaker amp COEF values for Realtek ALC298 (LG gram, Samsung Galaxy Book).
+Values are taken from the Linux kernel sound/hda/codecs/realtek/alc269.c (alc298_samsung_v2_*), GPL-2.0-or-later.
+See THIRD-PARTY-NOTICES.txt in the X86MSX package. Source of this block: rust/drivers/sound_alc298_v1 (GPL-3.0-or-later).

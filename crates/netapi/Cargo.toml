@@ -1,0 +1,11 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+[package]
+name = "netapi"
+description = "Network host contract (NetHost), network card model and boot-wait rules, moved out of msx-core so the platform does not depend on a machine core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+msx-types = { path = "../msx-types" }
+msx-state = { path = "../msx-state" }

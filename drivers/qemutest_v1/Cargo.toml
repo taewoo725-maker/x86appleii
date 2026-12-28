@@ -1,0 +1,70 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+# QEMU 시험 블록 QEMUTEST (무선랜 종류) — 실기 없이 드라이버 관리자 전체를 QEMU 에서 시험하려고 만든 가짜 무선 칩 드라이버.
+# 칩 = QEMU 의 `edu` 시험 장치(PCI 1234:11E8, BAR0 MMIO·DMA 엔진). 공유기는 블록 안의 가짜(WPA2 4-way 를 진짜로 주고받음).
+# 파일마다 동작이 다르다 (빌드: tools\qemu_drv\build_qemutest.ps1 → QEMUTEST_v<N>.DRV):
+#   v1 됨(보호 판) · v2 켜기 실패 · v3 켜다 멈춤 · v4 됨(시험 판) · v5 종류가 SOUND · v6 ABI 판 2 를 알림 · v7 open 실패
+# 제품 USB·릴리스에는 넣지 않는다 (시험 전용).
+[package]
+name = "drv-qemutest-v1"
+description = "QEMU test driver block QEMUTEST (WIFI class): drives QEMU's edu test device through drvabi v1 and fakes a WPA2 access point, so the X86MSX driver manager can be tested end-to-end without real hardware."
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "QEMUTEST_v1"
+path = "src/bin/v1.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "QEMUTEST_v2"
+path = "src/bin/v2.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "QEMUTEST_v3"
+path = "src/bin/v3.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "QEMUTEST_v4"
+path = "src/bin/v4.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "QEMUTEST_v5"
+path = "src/bin/v5.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "QEMUTEST_v6"
+path = "src/bin/v6.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "QEMUTEST_v7"
+path = "src/bin/v7.rs"
+test = false
+bench = false
+
+[features]
+# build_drv 와 같은 빌드 줄을 쓰려고 둔 자리 (이 블록은 늘 기록 줄을 낸다)
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }
+
+[dev-dependencies]
+# 호스트 시험: 진짜 관리자 연결부(`drvmgr::wifi::BlockDev`)와 진짜 접속 계층(`wifi::dev::WifiLink`) 뒤에서 4-way 까지
+drvmgr = { path = "../../crates/drvmgr" }
+wifi = { path = "../../crates/wifi" }
+net = { path = "../../crates/net" }

@@ -1,0 +1,30 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+# USB 무선 블록 MT7610U_v6 (v3 + 3단계: MAC 켜기·채널 바꾸기·보정·스캔·결합·소프트웨어 CCMP 송수신) (WIFI 종류의 USB 변형, drvabi usbwifi 표). 1단계(알아보기·켜기·펌웨어·USB DMA·MAC) + 2단계(MAC·BBP·RF 처음 설정) + 3단계.
+# 설계·한계·가짜 동글이 너그러운 곳은 docs\드라이버 설계방안\USB무선_MT7610U.md. MT7610U_v6.DRV 로 만든다 (tools\build_drv.ps1 -Block MT7610U -Version 5).
+[package]
+name = "drv-mt7610u-v6"
+description = "Wi-Fi driver block MT7610U_v1 (USB variant, drvabi UsbWifiApi): MediaTek MT76x0U chip logic behind a small USB bus trait - probe, power on, MCU firmware upload over the inband command endpoint, USB DMA setup, MCU commands, eFuse MAC (stage 1) and MAC/BBP/RF init tables from the MediaTek vendor driver (stage 2). Stage 3 (v4): MAC enable, channel switch and calibration from the MediaTek vendor driver, passive/active scan on 2.4 GHz channels 1-13, open-system auth and association, software CCMP data path (RXWI/TXWI descriptors, no hardware key table); 5 GHz and hardware keys not implemented, not tested on real hardware. v2+v3: firmware reset request is best-effort like the vendor driver (no retry, not counted as a failure), then waits up to 3 s for the MCU to answer (FwWake, code 33), richer short USB failure log. Built into MT7610U_v6.DRV."
+version = "6.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "MT7610U_v6"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# build_drv.ps1 이 늘 켜는 이름 (단계 기록 문구)
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }
+
+[dev-dependencies]
+# 호스트 시험의 접속 계층(`WifiLink`: 스캔 → 결합 → WPA2 4-way)이 이 블록을 칩으로 쓴다 (시험에서만)
+wifi = { path = "../../crates/wifi" }
+net = { path = "../../crates/net" }

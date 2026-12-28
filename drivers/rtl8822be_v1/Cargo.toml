@@ -1,0 +1,32 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+# 드라이버 블록 RTL8822BE_v1 (얼린 판 — 2026-12-18 붙박이 rtw 드라이버, 커밋 4cb55aba). 만들기: tools\build_drv.ps1 -Block RTL8822BE (x86_64-unknown-uefi → .DRV)
+[package]
+name = "drv-rtl8822be-v1"
+description = "Driver block RTL8822BE_v1: the frozen Realtek RTL8822BE (rtw88) Wi-Fi driver, a copy of the built-in rtw driver at commit 4cb55aba, behind the drvabi v1 tables. Built into RTL8822BE_v1.DRV."
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "RTL8822BE_v1"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# 단계 기록 문구를 넣는다 (.DRV 는 늘 이것으로 빌드 — 버릴지는 호스트가 정함)
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }
+
+[dev-dependencies]
+# 호스트 시험의 접속 계층(`WifiLink`)이 `net::Nic` 를 구현
+net = { path = "../../crates/net" }
+# 버스 기록 대조: 같은 가짜 칩을 붙박이 드라이버(wifi 크레이트)로도 돌려 비교한다 (시험에서만 — .DRV 에는 안 들어감)
+wifi = { path = "../../crates/wifi" }
+# 빌드한 .DRV 를 관리자의 PE 적재기로 올려 보는 시험 (시험에서만)
+drvmgr = { path = "../../crates/drvmgr" }

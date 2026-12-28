@@ -1,0 +1,59 @@
+# made in Kim.T.W. 수정일 : 2026-12-27
+# X86APPLEII R 계열 (Rust). 플랫폼 크레이트는 NEWmsx 1.0.2 (커밋 cb9bdfa7) 에서 복사 — 출처·바꾼 점은 읽어주세요.md
+[workspace]
+resolver = "3"
+members = [
+    "crates/hal",
+    "crates/rt-sched",
+    "crates/msx-types",
+    "crates/msx-state",
+    "crates/netapi",
+    "crates/usb-host",
+    "crates/io-usb",
+    "crates/fs",
+    "crates/io-svc",
+    "crates/io-boot",
+    "crates/net",
+    "crates/nic-pci",
+    "crates/wifi",
+    "crates/drvabi",
+    "crates/drvmgr",
+    "crates/a2-core",
+    "crates/msx-synth",
+    "crates/a2-midi",
+    "crates/a2-midiwin",
+    "crates/a2-shell",
+    "drivers/*",
+]
+default-members = [
+    "crates/a2-core",
+    "crates/msx-synth",
+    "crates/a2-midi",
+    "crates/a2-midiwin",
+    "crates/hal",
+    "crates/rt-sched",
+    "crates/msx-types",
+    "crates/msx-state",
+    "crates/netapi",
+    "crates/usb-host",
+    "crates/fs",
+    "crates/io-svc",
+    "crates/net",
+    "crates/nic-pci",
+    "crates/wifi",
+    "crates/drvabi",
+    "crates/drvmgr",
+]
+
+[workspace.package]
+version = "3.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1

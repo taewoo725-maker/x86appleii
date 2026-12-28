@@ -1,0 +1,28 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+# 드라이버 블록 AC8265_v1 (인텔 8000 집안 — Wireless-AC 8260·8265·8275·4165). 만들기: tools\build_drv.ps1 -Block AC8265 (x86_64-unknown-uefi → .DRV)
+[package]
+name = "drv-ac8265-v1"
+description = "Driver block AC8265_v1: Intel Wireless-AC 8260/8265/8275/4165 (8000 family, legacy PCIe transport with secure CPU1/CPU2 ucode load + paging) Wi-Fi driver behind the drvabi v1 tables. Built into AC8265_v1.DRV."
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "AC8265_v1"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# 단계 기록 문구를 넣는다 (.DRV 는 늘 이것으로 빌드 — 버릴지는 호스트가 정함)
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }
+
+[dev-dependencies]
+# 호스트 시험의 접속 계층(`WifiLink`)이 `net::Nic` 를 구현
+net = { path = "../../crates/net" }

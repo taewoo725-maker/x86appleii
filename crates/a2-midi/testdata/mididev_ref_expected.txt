@@ -1,0 +1,15 @@
+plug 0 1 2 3 n 4 full -1
+soft aff3241b n 192140 vel 6cec1f24
+A dev0 kind 1 active 1 bytes 96132 lcd_seq 514 dot_seq 0 dot 0b2ae445 chon d6e2093e q 811c9dc5 qt 811c9dc5 lcd [%O.T8oUKeR4+Y671?ULx]
+A dev1 kind 5 active 1 bytes 96008 lcd_seq 465 dot_seq 318 dot c999856a chon 4fac27ae q 811c9dc5 qt 811c9dc5 lcd [0m,tL_~-LJ;MlZ\@g; R:8!. ^<A7ymv]
+A dev2 kind 3 active 0 bytes 32368 lcd_seq 0 dot_seq 0 dot 0b2ae445 chon 9a2da6c5 q 72860e83 qt 163255eb lcd []
+A dev3 kind 4 active 0 bytes 34564 lcd_seq 0 dot_seq 0 dot 0b2ae445 chon 16b594e9 q e1971550 qt 4cbbd185 lcd []
+replay0 bc44a30c n 27
+replay1 e9ea66a1 n 27
+unplug n 3 kinds 5 3 4 0 soft 0 find_usb 1
+soft2 05d06905 n 47760 vel 240cddef
+B dev0 kind 5 active 1 bytes 143804 lcd_seq 697 dot_seq 477 dot 1e594da4 chon f9b900c8 q 811c9dc5 qt 811c9dc5 lcd [,'5wj3zzLXH$.B|ak|1\`t$")tR?!(4_]
+B dev1 kind 3 active 0 bytes 48874 lcd_seq 0 dot_seq 0 dot 0b2ae445 chon d48d42a6 q 1400d6e5 qt a5290222 lcd []
+B dev2 kind 4 active 0 bytes 50655 lcd_seq 0 dot_seq 0 dot 0b2ae445 chon be7d6fe4 q c8cab4f5 qt 0b0bd52e lcd []
+files 2 last_len 19012 last_hash 43918009
+smf 62 4d 54 68 64 00 00 00 06 00 00 00 01 01 f4 4d 54 72 6b 00 00 00 28 00 90 3c 64 83 06 90 3e 5a 83 06 80 3c 00 83 06 c1 05 84 a4 74 f0 04 41 01 02 f7 8b 16 e3 00 40 84 08 d4 21 00 ff 2f 00

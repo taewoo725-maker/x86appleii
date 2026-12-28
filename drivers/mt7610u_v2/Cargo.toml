@@ -1,0 +1,25 @@
+# made in Kim.T.W. 수정일 : 2026-12-19
+# USB 무선 블록 MT7610U_v2 (v1 + 펌웨어 리셋 요청을 원본처럼 결과를 보지 않음, 실패 기록 자세히) (WIFI 종류의 USB 변형, drvabi usbwifi 표). 1단계(알아보기·켜기·펌웨어·USB DMA·MAC) + 2단계(MAC·BBP·RF 처음 설정, MediaTek 원본 값).
+# 스캔·결합·송수신은 3단계 (docs\드라이버 설계방안\USB무선_MT7610U.md). MT7610U_v2.DRV 로 만든다 (tools\build_drv.ps1 -Block MT7610U).
+[package]
+name = "drv-mt7610u-v2"
+description = "Wi-Fi driver block MT7610U_v1 (USB variant, drvabi UsbWifiApi): MediaTek MT76x0U chip logic behind a small USB bus trait - probe, power on, MCU firmware upload over the inband command endpoint, USB DMA setup, MCU commands, eFuse MAC (stage 1) and MAC/BBP/RF init tables from the MediaTek vendor driver (stage 2). Scan/connect not yet. v2: firmware reset request is best-effort like the vendor driver (no retry, not counted as a failure), richer USB failure log. Built into MT7610U_v2.DRV."
+version = "2.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "MT7610U_v2"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# build_drv.ps1 이 늘 켜는 이름 (단계 기록 문구)
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }

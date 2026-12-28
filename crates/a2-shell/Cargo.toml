@@ -1,0 +1,38 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+[package]
+name = "a2-shell"
+description = "X86APPLEII R UEFI app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "x86apple2"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# 진단 빌드 (부팅 기록을 더 남기고 QEMU 시험 블록을 허락)
+diag = ["hal/diag", "io-boot/diag", "rt-sched/diag"]
+
+[lib]
+path = "src/lib.rs"
+
+# 호스트 시험 라이브러리(lib.rs)는 a2-core·a2-midi(순수 계산)에만 기댄다.
+[dependencies]
+a2-core = { path = "../a2-core" }
+a2-midi = { path = "../a2-midi" }
+
+# 아래는 UEFI 앱(main.rs)만 쓴다.
+[target.'cfg(target_os = "uefi")'.dependencies]
+drvabi = { path = "../drvabi" }
+drvmgr = { path = "../drvmgr" }
+fs = { path = "../fs" }
+a2-midiwin = { path = "../a2-midiwin" }
+hal = { path = "../hal" }
+io-boot = { path = "../io-boot" }
+io-svc = { path = "../io-svc" }
+netapi = { path = "../netapi" }
+rt-sched = { path = "../rt-sched" }
+usb-host = { path = "../usb-host" }

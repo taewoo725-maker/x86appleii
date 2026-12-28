@@ -1,0 +1,30 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+# 드라이버 블록 QCA6174_v1 (얼린 판 — 2026-12-18 지금의 붙박이 ath10k 드라이버). 만들기: tools\build_drv.ps1 -Block QCA6174 (x86_64-unknown-uefi → .DRV)
+[package]
+name = "drv-qca6174-v1"
+description = "Driver block QCA6174_v1: the frozen Qualcomm QCA6174 (ath10k) Wi-Fi driver as built into X86MSX on 2026-12-18, behind the drvabi v1 tables. Built into QCA6174_v1.DRV."
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "QCA6174_v1"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# 단계 기록 문구를 넣는다 (.DRV 는 늘 이것으로 빌드 — 버릴지는 호스트가 정함)
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }
+
+[dev-dependencies]
+# 호스트 시험의 접속 계층(`WifiLink`)이 `net::Nic` 를 구현
+net = { path = "../../crates/net" }
+# 버스 기록 비교의 기준: 붙박이 ath10k 드라이버 (시험에서만 — 드라이버 파일에는 들어가지 않는다). 블록은 늘 기록 줄을 만드므로 붙박이도 시험판(diag)으로
+wifi = { path = "../../crates/wifi", features = ["diag"] }

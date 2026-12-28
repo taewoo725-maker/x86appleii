@@ -1,0 +1,26 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+[package]
+name = "io-boot"
+description = "UEFI bring-up for the reserved-core file service: pick an xHCI that has only a USB disk, take it over, mount fs::Volume, run io-svc on a reserved core, and give everything back on stop. Used by the shell (S1) and probes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# 시험판 전용 진단 (넘겨받기 단계 기록 — io-usb 로 넘긴다)
+diag = ["io-usb/diag", "hal/diag", "rt-sched/diag", "nic-pci/diag", "wifi/diag"]
+
+[dependencies]
+hal = { path = "../hal" }
+io-usb = { path = "../io-usb" }
+fs = { path = "../fs" }
+io-svc = { path = "../io-svc" }
+rt-sched = { path = "../rt-sched" }
+usb-host = { path = "../usb-host" }
+net = { path = "../net" }
+nic-pci = { path = "../nic-pci" }
+wifi = { path = "../wifi" }
+# 드라이버 블록(.DRV) 약속·관리자 (무선랜 블록을 켜고 지켜본다)
+drvabi = { path = "../drvabi" }
+drvmgr = { path = "../drvmgr" }
+netapi = { path = "../netapi" }

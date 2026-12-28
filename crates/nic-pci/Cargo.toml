@@ -1,0 +1,26 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+[package]
+name = "nic-pci"
+description = "PCI wired LAN drivers (Realtek RTL8168/8111 family and RTL8125, Intel e1000/e1000e, virtio-net): polling rings over MMIO + firmware-mapped DMA memory. Pure register/ring logic is host-tested with fake chips; the UEFI glue (take over from firmware, BAR, DMA) is UEFI-only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# 시험판 전용 진단: 초기화 단계·레지스터 값 기록(`set_diag_sink`). 없으면(제품판) 기록 줄을 만들지도, 기록만을 위한 레지스터 읽기도 하지 않는다.
+diag = ["hal/diag"]
+
+[dependencies]
+hal = { path = "../hal" }
+# 유선랜 블록(.DRV) 함수 표와 `net::Nic` — 블록을 먼저 묻고 없으면 내장 드라이버를 쓰는 연결부(`block`)가 쓴다
+drvabi = { path = "../drvabi" }
+net = { path = "../net" }
+
+[dev-dependencies]
+# 호스트 시험: 얼린 블록과 내장 드라이버를 같은 가짜 칩에 나란히 돌려 레지스터·서술자 순서를 비교(`tests_block`)
+drv-rtl8168-v1 = { path = "../../drivers/rtl8168_v1" }
+drv-rtl8125-v1 = { path = "../../drivers/rtl8125_v1" }
+drv-e1000-v1 = { path = "../../drivers/e1000_v1" }
+drv-e1000e-v1 = { path = "../../drivers/e1000e_v1" }
+# 진짜 .DRV 파일을 관리자의 PE 적재기로 올려 같은 비교를 한다(파일이 없으면 건너뜀)
+drvmgr = { path = "../drvmgr" }

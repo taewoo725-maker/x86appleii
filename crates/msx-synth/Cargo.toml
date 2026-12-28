@@ -1,0 +1,16 @@
+# made in Kim.T.W. 수정일 : 2026-12-11
+[package]
+name = "msx-synth"
+description = "L3: MIDI sound modules (GM SoundFont synth, MT-32/CM-32L, SC-55); pure computation (restructure plan P2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# 기본 = 모든 음원 포함. 가벼운 판은 --no-default-features 로 빼고 필요한 것만 켠다 (shell 의 같은 이름 feature 를 거쳐 옴)
+default = ["sc8850"]
+# SC-8850(SH-2 + XP×2 + LSP, 가장 무거움): 끄면 sc8850::synth::Sc8850Synth 는 켜지지 않는 빈 껍데기가 되어 보드·LCD 코드가 빠진다
+sc8850 = []
+
+[dependencies]
+msx-types = { path = "../msx-types" }

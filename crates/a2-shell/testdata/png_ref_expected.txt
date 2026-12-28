@@ -1,0 +1,148 @@
+# 9.0.23 C png.c + load_png_rgba + draw_rgba_scaled 기준값 (tools/ui3/c_png_ref.sh 가 만듦): 이름 최대폭 최대높이 fail | w h mono RGBA-FNV 그리기-FNV
+bad_adler.png 64 64 fail
+bad_adler.png 512 96 fail
+bad_long.png 64 64 fail
+bad_long.png 512 96 fail
+bad_short.png 64 64 fail
+bad_short.png 512 96 fail
+bad_zhdr.png 64 64 fail
+bad_zhdr.png 512 96 fail
+badge512x96.png 64 64 fail
+badge512x96.png 512 96 512 96 0 98682e270a97f783 296391c0b2d40b93
+big65.png 64 64 fail
+big65.png 512 96 65 40 0 37aff3996c66e06e a78cc8d2413226f7
+extra.png 64 64 16 16 0 c7684f547713f383 42745570dd913af7
+extra.png 512 96 16 16 0 c7684f547713f383 42745570dd913af7
+filt0_store.png 64 64 32 32 0 609055ba9906e20f b4f5e47b633cb2fd
+filt0_store.png 512 96 32 32 0 609055ba9906e20f b4f5e47b633cb2fd
+filt4.png 64 64 64 64 0 64f3c8e1efd3b383 9502dd262bf523a3
+filt4.png 512 96 64 64 0 64f3c8e1efd3b383 9502dd262bf523a3
+filt7.png 64 64 24 24 0 98d9fceb5741f006 e278bdfd767d2f38
+filt7.png 512 96 24 24 0 98d9fceb5741f006 e278bdfd767d2f38
+ga16.png 64 64 30 30 0 f4b334109452fc43 05c4e42fa0a9c455
+ga16.png 512 96 30 30 0 f4b334109452fc43 05c4e42fa0a9c455
+ga8.png 64 64 48 48 1 912e7a393b0dbbd3 2a0a432173358d9e
+ga8.png 512 96 48 48 1 912e7a393b0dbbd3 2a0a432173358d9e
+gray1.png 64 64 37 29 0 c1556616bca1e69a 8ac329aadd298970
+gray1.png 512 96 37 29 0 c1556616bca1e69a 8ac329aadd298970
+gray16.png 64 64 37 29 1 9c7330fd2812d89a 2f085f45a6138ea7
+gray16.png 512 96 37 29 1 9c7330fd2812d89a 2f085f45a6138ea7
+gray2.png 64 64 37 29 0 54a674336f1d3faa e4ded09fde185bb1
+gray2.png 512 96 37 29 0 54a674336f1d3faa e4ded09fde185bb1
+gray4.png 64 64 37 29 0 be215c2700a16a4e 1f9fe8a47fd5763d
+gray4.png 512 96 37 29 0 be215c2700a16a4e 1f9fe8a47fd5763d
+gray8.png 64 64 37 29 1 670091fe80a3a1ca a841b95cd22140fd
+gray8.png 512 96 37 29 1 670091fe80a3a1ca a841b95cd22140fd
+gray8_dark.png 64 64 48 48 1 27bde95e79a13413 df29478cf7af95c4
+gray8_dark.png 512 96 48 48 1 27bde95e79a13413 df29478cf7af95c4
+h129.png 64 64 fail
+h129.png 512 96 fail
+interlace.png 64 64 fail
+interlace.png 512 96 fail
+one.png 64 64 1 1 1 8010d29826a519fb 5ebc5d9798fd2337
+one.png 512 96 1 1 1 8010d29826a519fb 5ebc5d9798fd2337
+pal1.png 64 64 41 23 0 54a44787004f34a7 04047568946b7e1a
+pal1.png 512 96 41 23 0 54a44787004f34a7 04047568946b7e1a
+pal1_trns.png 64 64 41 23 0 be1879bdca30cbb9 2b75a686472a0e8c
+pal1_trns.png 512 96 41 23 0 be1879bdca30cbb9 2b75a686472a0e8c
+pal2.png 64 64 41 23 0 4305ea9bf0eb3997 fdca5ab545ff1d14
+pal2.png 512 96 41 23 0 4305ea9bf0eb3997 fdca5ab545ff1d14
+pal2_trns.png 64 64 41 23 0 3187f829ea50ee10 2bfd364c1b1a1966
+pal2_trns.png 512 96 41 23 0 3187f829ea50ee10 2bfd364c1b1a1966
+pal4.png 64 64 41 23 0 c4b7eb6bac236e20 8b1a51dd6fcb432f
+pal4.png 512 96 41 23 0 c4b7eb6bac236e20 8b1a51dd6fcb432f
+pal4_trns.png 64 64 41 23 0 1889e67f7b1cb094 d3ced2390d5cd3ea
+pal4_trns.png 512 96 41 23 0 1889e67f7b1cb094 d3ced2390d5cd3ea
+pal8.png 64 64 41 23 0 06d610519df6390d 25cf931d85a65a3b
+pal8.png 512 96 41 23 0 06d610519df6390d 25cf931d85a65a3b
+pal8_trns.png 64 64 41 23 0 c13c9bf096159d90 e2c2d5e3e5528ba7
+pal8_trns.png 512 96 41 23 0 c13c9bf096159d90 e2c2d5e3e5528ba7
+pal_mono.png 64 64 48 48 1 b3abb57d3a85cefc c3cb62ca57ebd467
+pal_mono.png 512 96 48 48 1 b3abb57d3a85cefc c3cb62ca57ebd467
+pal_short.png 64 64 16 16 0 083be1488854ac92 2356042cfeec4baa
+pal_short.png 512 96 16 16 0 083be1488854ac92 2356042cfeec4baa
+rgb16.png 64 64 33 20 0 7ab9746e9b9c5f23 90cd14f7f1436175
+rgb16.png 512 96 33 20 0 7ab9746e9b9c5f23 90cd14f7f1436175
+rgb8.png 64 64 48 48 0 9ac7d2db57414b03 5abdd673ec4f042c
+rgb8.png 512 96 48 48 0 9ac7d2db57414b03 5abdd673ec4f042c
+rgb_grey_mono.png 64 64 48 48 1 2bbef73414223bdb a2b8a26b7ae74024
+rgb_grey_mono.png 512 96 48 48 1 2bbef73414223bdb a2b8a26b7ae74024
+rgb_trns.png 64 64 20 20 0 6def1fca28d14103 5c3fc9a247af26f7
+rgb_trns.png 512 96 20 20 0 6def1fca28d14103 5c3fc9a247af26f7
+rgba16.png 64 64 40 40 0 672c6a7736e1116c d8fd5e3ad1be3be3
+rgba16.png 512 96 40 40 0 672c6a7736e1116c d8fd5e3ad1be3be3
+rgba8.png 64 64 64 64 0 12b29505c3df231b 43bcb7996b3b1381
+rgba8.png 512 96 64 64 0 12b29505c3df231b 43bcb7996b3b1381
+rgba_shape.png 64 64 48 48 1 0e36f080fa107383 10f298072e486bbf
+rgba_shape.png 512 96 48 48 1 0e36f080fa107383 10f298072e486bbf
+sig_only.png 64 64 fail
+sig_only.png 512 96 fail
+trunc.png 64 64 fail
+trunc.png 512 96 fail
+w513.png 64 64 fail
+w513.png 512 96 fail
+ref:icons/ARROWL.png 64 64 48 48 0 0d792d290abb376c 1259099f3e469f5b
+ref:icons/ARROWR.png 64 64 48 48 0 14adeb5d095e3cdf ffaafedc7b076b9a
+ref:icons/CAMERA.png 64 64 48 48 0 50e1ae156998d9cd 50d6bd19d8a12af9
+ref:icons/CAPS.png 64 64 48 48 0 950b9c758d9695d2 e5487d01c90c4a85
+ref:icons/CART.png 64 64 48 48 0 34b445271b4ac3e1 21d4a44e66077b99
+ref:icons/CAS.png 64 64 48 48 0 704dd0f810d9ccfd a5a78e468cf4bb63
+ref:icons/DISKIMG.png 64 64 48 48 0 15157f8525eb3d04 67ae1df37ac7da70
+ref:icons/DSK144.png 64 64 48 48 0 b92f96a6c941c1e2 2abcde8ed9ecbb83
+ref:icons/DSK360.png 64 64 48 48 0 e33e3b0b98366f04 3747624f8e180a44
+ref:icons/DSK720.png 64 64 48 48 0 5fdf84b59d8ac85d b2534137d8f7188a
+ref:icons/DUALPSG.png 64 64 48 48 0 5789f722cad9cb62 dc60b6fcb5b91e4d
+ref:icons/ETC.png 64 64 48 48 0 08e0d7c7743780ee b5f7d27a841bf44f
+ref:icons/FDD.png 64 64 48 48 0 86f3cf820c3fd865 ae1c0b7ca4b734b6
+ref:icons/FILE.png 64 64 48 48 0 b1e42f7403692b3e d797bc07a5dd3e8e
+ref:icons/FOLDER.png 64 64 48 48 0 2088f228feffef31 ac41ea541cc233d4
+ref:icons/GEAR.png 64 64 48 48 0 e808c52f1be58c4e 8bd72470383f8724
+ref:icons/HANGUL.png 64 64 48 48 0 a68024c9f4644bed cd78b9d8ea985ae2
+ref:icons/HD.png 64 64 48 48 0 ca75709e440f717c dbba561f6f6a936d
+ref:icons/HDD.png 64 64 48 48 0 b6c6fc8bd95fbcd4 6164af2dd36437d9
+ref:icons/JOY.png 64 64 48 48 0 6c42e61c6b45d88b a671ec16a6735b4c
+ref:icons/JOYREX.png 64 64 48 48 0 d1f0d9711eefdf03 4b0de47fc48f6ff5
+ref:icons/KANA.png 64 64 48 48 0 ad41c8182629da76 0839650694e9dde0
+ref:icons/KEYBOARD.png 64 64 48 48 0 fe912fcfcba526c2 c437b37426a4c077
+ref:icons/LOAD.png 64 64 48 48 0 bb980f42fd01a314 06a10e08d16b320a
+ref:icons/M-A.png 64 64 48 48 0 d5aa1ccd4cf76071 20839bced6b7a0ed
+ref:icons/M-M.png 64 64 48 48 0 8a894a83d90bf798 d6d896aa02985987
+ref:icons/M-S.png 64 64 48 48 0 ced17933beb96c59 f3276bd4401d33d1
+ref:icons/MEDIA.png 64 64 48 48 0 bfac9bf33aeb4353 edf3b4c7b87bbd37
+ref:icons/MENU.png 64 64 48 48 0 036cc9edc81c6101 6e2f71db866b6b70
+ref:icons/MIDI.png 64 64 48 48 0 cbfca65527063db0 abf10ba3c9a66545
+ref:icons/MIXER.png 64 64 48 48 0 555cff4be6570ec7 ecdc477c90508d7f
+ref:icons/MONITOR.png 64 64 48 48 0 f21e617bb605fe6a e191f4457d56490d
+ref:icons/MOUSE.png 64 64 48 48 0 baf86e9643a07377 8c176f7ab88f63d8
+ref:icons/MOVIE.png 64 64 48 48 0 5b972f76c489584f 68afb334298e0a83
+ref:icons/NET.png 64 64 48 48 0 05f5d97f56f09b39 6ce8be8ed702f73a
+ref:icons/OPP.png 64 64 48 48 0 420dbbb30617959c 93be8f30c497c641
+ref:icons/OTHER.png 64 64 48 48 0 2ae8db53456f5ae2 672e2dade5c767f4
+ref:icons/PAUSE.png 64 64 48 48 0 d28d12bb6bc6877b d84a714c070bb1b2
+ref:icons/PCM.png 64 64 48 48 0 f95ca203b5eaf5b3 bd0d57c8ac8b3a17
+ref:icons/PICTURE.png 64 64 48 48 0 3fedf419a346e994 2c003c51f7113602
+ref:icons/POINTER.png 64 64 48 48 0 49146f5270911375 3329f7435b20b9b6
+ref:icons/POWER.png 64 64 48 48 0 452998b04373a9a5 df876c9534dd919b
+ref:icons/PRINTER.png 64 64 48 48 0 e22a69f551adfa3c 9c167268d7ea7e2d
+ref:icons/PSG.png 64 64 48 48 0 d595d624d876964f 313441dd8cc6e8c4
+ref:icons/PSG2.png 64 64 48 48 0 6a0f178684b084eb 672196207d38655f
+ref:icons/R800.png 64 64 48 48 0 63a8f77d76d40c12 c56c41d882806d6e
+ref:icons/RESET.png 64 64 48 48 0 be6064b813c375d9 f4d6cea4275bd3c1
+ref:icons/SAVE.png 64 64 48 48 0 672ea6d9a289b32d 4e70f484d04a894c
+ref:icons/SCAN.png 64 64 48 48 0 d392e73325e3653f 5727b8f932d59b10
+ref:icons/SCC.png 64 64 48 48 0 4270123e255d439d bb42c3061317321d
+ref:icons/SFG.png 64 64 48 48 0 d109e7d625fa5a8f 5fec5fd6d3314a73
+ref:icons/SOFTMIDI.png 64 64 48 48 0 f3ec07e7b531e23d cd25946ad0903873
+ref:icons/SOUND.png 64 64 48 48 0 483b700281cd13a5 afccedf83870db2a
+ref:icons/SPEED.png 64 64 48 48 0 2e18ad7b86b82e2d d2540e125e8b838d
+ref:icons/STATE.png 64 64 48 48 0 53c9afcf0fb08b25 f2f36c5bb21d4b87
+ref:icons/SWITCH.png 64 64 48 48 0 0211f66c9983e2e1 9d70a2b44e910432
+ref:icons/TEXT.png 64 64 48 48 0 b761a6f65f517290 0cfc92e7d95613c3
+ref:icons/USBMIDI.png 64 64 48 48 0 298c74cbbb82e3fe a4941df694fc2f04
+ref:icons/V9990.png 64 64 48 48 0 9c80b23f2981e2e5 898eb05a25e9fa47
+ref:icons/Z80.png 64 64 48 48 0 3afc6facbddb2e5d 7f226c5df54ca68f
+ref:icons/ZIP.png 64 64 48 48 0 88dc3fa9342ce86d 2874ff8727995408
+ref:badges/BADGE_MSX.png 512 96 149 64 0 5589c867d2628237 a0b76ad3008d52d7
+ref:badges/BADGE_MSX2+.png 512 96 235 64 0 da333d18f48d3a92 a2530dc773f1bc01
+ref:badges/BADGE_MSX2.png 512 96 206 64 0 ef153fd3bd96d40a 23624c31065b82a1
+ref:badges/BADGE_turboR.png 512 96 289 64 0 f2423c4146a3562d ec93e0fb66155f4a

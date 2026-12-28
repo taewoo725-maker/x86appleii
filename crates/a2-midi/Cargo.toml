@@ -1,0 +1,9 @@
+# made in Kim.T.W. 수정일 : 2026-12-27
+[package]
+name = "a2-midi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+msx-synth = { path = "../msx-synth" }

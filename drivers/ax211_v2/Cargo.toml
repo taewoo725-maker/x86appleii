@@ -1,0 +1,31 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+# 드라이버 블록 AX211_v2 (얼린 판 — 4cb55aba 의 붙박이 iwl 드라이버). 만들기: tools\build_drv.ps1 -Block AX211 (x86_64-unknown-uefi → .DRV)
+[package]
+name = "drv-ax211-v2"
+description = "Driver block AX211_v2: the frozen Intel Wi-Fi 6E AX211 (iwlwifi port, CNVi so 51F0/54F0/7A70/51F1/7AF0/7F70 + Meteor Lake ma 7E40) driver from commit 4cb55aba, behind the drvabi v1 tables. Plus CCMP RX PN replay protection. Built into AX211_v2.DRV."
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "AX211_v2"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# 단계 기록 문구를 넣는다 (.DRV 는 늘 이것으로 빌드 — 버릴지는 호스트가 정함)
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }
+
+[dev-dependencies]
+# 호스트 시험의 접속 계층(`WifiLink`)이 `net::Nic` 를 구현 (붙박이 시험 그대로)
+net = { path = "../../crates/net" }
+# 같은 동작 비교: 붙박이 드라이버(`wifi::iwl`, 단계 기록 켬)와 관리자의 바꾸개(`drvmgr::wifi::BlockDev`)
+wifi = { path = "../../crates/wifi", features = ["diag"] }
+drvmgr = { path = "../../crates/drvmgr" }

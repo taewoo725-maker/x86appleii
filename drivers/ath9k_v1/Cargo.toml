@@ -1,0 +1,28 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+# 드라이버 블록 ATH9K_v1 (1단계: 확인·깨우기·옵션 읽기까지) — Atheros 802.11n PCIe (리눅스 ath9k, 펌웨어 파일 없음). 만들기: tools\build_drv.ps1 -Block ATH9K (x86_64-unknown-uefi → .DRV)
+[package]
+name = "drv-ath9k-v1"
+description = "Driver block ATH9K_v1 stage 1: Atheros AR9003-family (AR9565 first) PCIe Wi-Fi bring-up ported from Linux ath9k (ISC): PCI setup, revision read, power-on reset, chip test, OTP/EEPROM read. Built into ATH9K_v1.DRV (no firmware file)."
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "ATH9K_v1"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# 단계 기록 문구를 넣는다
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }
+
+[dev-dependencies]
+# 호스트 시험의 접속 계층(`WifiLink`)이 `net::Nic` 를 구현
+net = { path = "../../crates/net" }

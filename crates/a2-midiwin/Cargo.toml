@@ -1,0 +1,11 @@
+# made in Kim.T.W. 수정일 : 2026-12-27
+[package]
+name = "a2-midiwin"
+description = "X86MSX MIDI windows for X86APPLEII"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+a2-midi = { path = "../a2-midi" }
+hal = { path = "../hal" }

@@ -1,0 +1,31 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+# 드라이버 블록 AX201_v3 (AX201_v1 + 인텔 AC 9560·9461·9462 "JF" 라디오: 같은 Qu/QuZ 칩, 펌웨어만 jf). 만들기: tools\build_drv.ps1 -Block AX201 (x86_64-unknown-uefi → .DRV)
+[package]
+name = "drv-ax201-v3"
+description = "Driver block AX201_v3: AX201_v1 plus the JF radio (Intel Wireless-AC 9560/9461/9462 on CNVi Qu/QuZ, same PCI 8086:xxF0 ids): firmware iwlwifi-{QuZ-a0,Qu-b0,Qu-c0}-jf-b0-77 chosen at run time from HW_REV and RF_ID. Plus CCMP RX PN replay protection. Built into AX201_v3.DRV."
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "AX201_v3"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# 단계 기록 문구를 넣는다 (.DRV 는 늘 이것으로 빌드 — 버릴지는 호스트가 정함)
+diag = []
+
+[dependencies]
+drvabi = { path = "../../crates/drvabi" }
+
+[dev-dependencies]
+# 호스트 시험의 접속 계층(`WifiLink`)이 `net::Nic` 를 구현 (붙박이 시험 그대로)
+net = { path = "../../crates/net" }
+# 같은 동작 비교: 붙박이 드라이버(`wifi::iwl`, 단계 기록 켬)와 관리자의 바꾸개(`drvmgr::wifi::BlockDev`)
+wifi = { path = "../../crates/wifi", features = ["diag"] }
+drvmgr = { path = "../../crates/drvmgr" }

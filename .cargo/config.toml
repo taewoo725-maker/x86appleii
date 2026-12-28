@@ -1,0 +1,11 @@
+# made in Kim.T.W. 수정일 : 2026-11-28
+# Vendored external crates (approved: smoltcp 0.14.0, 0BSD; see plan section 8-19). Builds offline.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
+# 시험 스레드 스택: 카트리지 칸이 8 개(9.0.23 `MSX_CART_SLOTS`)라 `Msx` 가 커져, 시험이 기계를 여러 개 값으로 다룰 때 기본 2 MiB 스택을 넘었다 (UEFI 본체는 8 MiB 스택)
+[env]
+RUST_MIN_STACK = "16777216"

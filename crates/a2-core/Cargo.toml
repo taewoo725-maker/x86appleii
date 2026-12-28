@@ -1,0 +1,9 @@
+# made in Kim.T.W. 수정일 : 2026-12-26
+[package]
+name = "a2-core"
+description = "X86APPLEII R Apple II core (6502/65C02 CPU)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

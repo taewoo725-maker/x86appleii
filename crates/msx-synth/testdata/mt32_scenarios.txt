@@ -1,0 +1,586 @@
+# MT-32 / CM-32L scenarios shared by tools/mt32_ref (original mt32emu) and the Rust test (msx-core mt32).
+# No ROM content here -- only MIDI.  Format (one op per line):
+#   scenario NAME ... end
+#   analog accurate|coarse|oversampled|digital     (before open)       dac nice|pure|gen1|gen2|real     revpct N     outgain F
+#   m HEX..   parseStream in one call        b HEX..   parseStream byte by byte
+#   s AAAAAA data..   DT1 sysex (device 0x10, checksum added)     sd DEV AAAAAA data..   same with device id
+#   rt PART SEED  random timbre into timbre temp area of the part     rtm N SEED  random timbre into timbre memory N
+#   r N  render N stereo samples (48 kHz)       rc N CHUNK  same in chunks       x N  renderStreams (32 kHz DAC streams)
+#   st  state line      lcd [narrow]  display line      isactive  Synth::isActive()      flush  flushMIDIQueue()
+#   rtb PART SEED  like rt but the SysEx is fed byte by byte      mastervol N | partvol P N | reversed 0|1 | nicepan 0|1 | nicepartial 0|1 | niceramp 0|1 | delay immediate|short|all
+# Default part/channel map: part 1..8 = MIDI channel 2..9 (status 91..98), rhythm = channel 10 (status 99).
+
+scenario silence
+  r 2000
+  st
+  lcd
+end
+
+scenario note_basic
+  m 91 3C 64
+  rc 4800 333
+  st
+  m 81 3C 00
+  rc 24000 1024
+  st
+end
+
+scenario note_streams
+  m 91 3C 64
+  x 4000
+  x 3333
+  st
+  m 81 3C 00
+  x 9000
+  st
+end
+
+scenario chord_programs
+  m C1 00 C2 10 C3 30 C4 50 C5 70 C6 7F
+  m 91 3C 70 92 40 70 93 43 70 94 48 60 95 30 7F 96 54 50
+  rc 12000 700
+  st
+  m 81 3C 40 82 40 40 83 43 40
+  rc 12000 1500
+  st
+  m C1 05 C2 41 C3 66
+  m 91 30 40 92 34 50 93 37 60
+  rc 8000 4096
+  m B1 7B 00 B2 7B 00 B3 7B 00
+  rc 12000 999
+  st
+end
+
+scenario rhythm_keys
+  m 99 24 7F 99 26 60 99 2A 50 99 2E 70 99 31 40
+  rc 6000 600
+  m 99 2B 7F 99 33 20 99 3C 66 99 47 66 99 4C 70 99 6C 7F
+  rc 9000 3000
+  st
+  m 99 17 40 99 6D 40 99 00 40
+  rc 3000 777
+  m 99 24 00 99 26 00
+  rc 20000 2048
+  st
+end
+
+scenario controllers
+  m 91 3C 64 92 43 64
+  rc 3000 300
+  m B1 07 40 B2 0A 10
+  rc 3000 300
+  m B1 01 7F B2 01 40 B1 0B 50
+  rc 3000 300
+  m E1 00 60 E2 7F 7F
+  rc 3000 300
+  m B1 40 7F
+  m 81 3C 00
+  rc 5000 1000
+  st
+  m B1 40 00
+  rc 5000 1000
+  st
+  m B1 65 00 B1 64 00 B1 06 0C B1 06 03
+  m E1 00 7F
+  rc 2000 500
+  m B1 62 01 B1 06 05 B1 79 00
+  rc 2000 500
+  m B1 78 00 B1 7C 00 B2 7B 00
+  rc 20000 4000
+  st
+end
+
+scenario velocity_keys
+  m 91 18 01 91 24 20 91 3C 40 91 54 7F 91 60 7F 91 6C 01 91 7F 7F 91 00 40
+  rc 5000 800
+  m 91 24 00 91 3C 00
+  rc 16000 2000
+  st
+end
+
+scenario sysex_system
+  m 91 3C 64
+  rc 2000 500
+  s 10 00 00 20
+  rc 2000 500
+  s 10 00 01 01 05 07
+  rc 4000 500
+  st
+  s 10 00 04 08 08 08 08 00 00 00 00 00
+  s 10 00 0D 01 02 03 04 05 06 07 08 09
+  s 10 00 16 40
+  m 91 3C 64 92 3E 64
+  rc 6000 500
+  st
+  lcd
+end
+
+scenario sysex_patch_temp
+  s 03 00 00 00 05 18 32 0C 00 01 00 50 07 00 00 00 00 00 00
+  s 03 00 10 00 07 18 32 0C 00 01 00 40 03 00 00 00 00 00 00
+  m 91 3C 64 92 3C 64
+  rc 6000 700
+  st
+  s 03 01 10 00 64 07 01 01 64 07 01
+  m 99 24 7F 99 25 7F
+  rc 8000 700
+  st
+end
+
+scenario sysex_patches_memory
+  rtm 0 77
+  rtm 5 78
+  s 05 00 00 02 00 18 32 0C 00 01 00 02 05 18 32 0C 00 01 00
+  m C1 00 C2 01
+  m 91 3C 64 92 40 64
+  rc 9000 900
+  st
+  s 03 01 10 00 64 07 01 05 64 07 01
+  m 99 24 7F 99 25 7F
+  rc 9000 900
+  st
+end
+
+scenario channel_sysex
+  sd 01 04 00 00 41 42 43 44 45 46 47 48 49 4A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  sd 02 03 00 00 00 01 18 32 0C 00 01 00
+  m 91 3C 64 92 3C 64 99 24 7F
+  rc 8000 800
+  st
+end
+
+scenario random_a
+  rt 0 1
+  rt 1 2
+  rt 2 3
+  rt 3 4
+  m 91 3C 64 92 40 64 93 43 64 94 48 64
+  rc 12000 1000
+  st
+  m 81 3C 00 82 40 00 83 43 00 84 48 00
+  rc 12000 1000
+  st
+end
+
+scenario random_b
+  rt 0 5
+  rt 1 6
+  rt 2 7
+  rt 3 8
+  m 91 30 40 92 3C 7F 93 48 20 94 54 64
+  rc 12000 1000
+  m B1 01 70 B2 01 70
+  rc 6000 1000
+  m 81 30 00 82 3C 00 83 48 00 84 54 00
+  rc 12000 1000
+  st
+end
+
+scenario random_c
+  rt 0 9
+  rt 1 10
+  rt 2 11
+  rt 3 12
+  m 91 3C 64 92 40 64 93 43 64 94 48 64
+  x 8000
+  m 81 3C 00 82 40 00 83 43 00 84 48 00
+  x 8000
+  st
+end
+
+scenario random_d
+  rt 4 13
+  rt 5 14
+  rt 6 15
+  rt 7 16
+  m 95 3C 64 96 40 64 97 43 64 98 48 64
+  rc 12000 1000
+  m 85 3C 00 86 40 00 87 43 00 88 48 00
+  rc 12000 1000
+  st
+end
+
+scenario random_e
+  rt 0 17
+  rt 1 18
+  rt 2 19
+  rt 3 20
+  m 91 24 64 92 36 64 93 4B 64 94 5A 64
+  rc 12000 1000
+  m 81 24 00 82 36 00 83 4B 00 84 5A 00
+  rc 12000 1000
+  st
+end
+
+scenario random_f
+  rt 0 21
+  rt 1 22
+  rt 2 23
+  rt 3 24
+  m 91 3C 20 92 40 20 93 43 7F 94 48 7F
+  rc 12000 1000
+  m 81 3C 00 82 40 00 83 43 00 84 48 00
+  rc 12000 1000
+  st
+end
+
+scenario random_g
+  rt 0 25
+  rt 1 26
+  rt 2 27
+  rt 3 28
+  rt 4 29
+  rt 5 30
+  rt 6 31
+  rt 7 32
+  m 91 3C 64 92 3C 64 93 3C 64 94 3C 64 95 3C 64 96 3C 64 97 3C 64 98 3C 64
+  rc 12000 1000
+  m B1 7B 00 B2 7B 00 B3 7B 00 B4 7B 00 B5 7B 00 B6 7B 00 B7 7B 00 B8 7B 00
+  rc 12000 1000
+  st
+end
+
+scenario random_drums
+  rtm 0 41
+  rtm 1 42
+  rtm 2 43
+  rtm 3 44
+  s 03 01 10 00 64 07 01 01 64 00 01 02 64 0E 00 03 64 07 01
+  m 99 24 7F 99 25 7F 99 26 7F 99 27 7F
+  rc 12000 1000
+  st
+end
+
+scenario reverb_modes
+  m 91 3C 64 99 26 7F
+  s 10 00 01 00 05 07
+  x 6000
+  s 10 00 01 01 03 05
+  x 6000
+  s 10 00 01 02 07 07
+  x 6000
+  s 10 00 01 03 04 06
+  x 8000
+  st
+  s 10 00 01 00 00 00
+  x 3000
+  st
+  s 10 00 01 03 07 07
+  x 3000
+  st
+end
+
+scenario reverb_out
+  m 91 3C 64 99 26 7F 99 2E 7F
+  s 10 00 01 01 06 07
+  rc 12000 900
+  m 81 3C 00
+  rc 24000 4000
+  st
+  s 10 00 01 03 05 04
+  m 99 2A 7F
+  rc 12000 900
+  st
+end
+
+scenario reverb_gain
+  revpct 150
+  outgain 2.5
+  s 10 00 01 02 05 06
+  m 91 3C 64 99 26 7F
+  rc 15000 1500
+  st
+end
+
+scenario dac_pure
+  dac pure
+  m 91 3C 7F 99 26 7F
+  rc 9000 1000
+  st
+end
+
+scenario dac_gen1
+  dac gen1
+  s 10 00 01 00 05 05
+  m 91 3C 7F 99 26 7F
+  rc 9000 1000
+  st
+end
+
+scenario dac_gen2
+  dac gen2
+  s 10 00 01 00 05 05
+  m 91 3C 7F 99 26 7F
+  rc 9000 1000
+  st
+end
+
+scenario dac_real
+  dac real
+  s 10 00 01 01 05 05
+  m 91 3C 7F 92 43 7F 99 26 7F
+  rc 15000 1500
+  st
+end
+
+scenario analog_coarse
+  analog coarse
+  s 10 00 01 00 05 05
+  m 91 3C 64 99 26 7F
+  rc 9000 1000
+  st
+end
+
+scenario analog_oversampled
+  analog oversampled
+  s 10 00 01 00 05 05
+  m 91 3C 64 99 26 7F
+  rc 9000 1000
+  st
+end
+
+scenario analog_digital
+  analog digital
+  s 10 00 01 00 05 05
+  m 91 3C 64 99 26 7F
+  rc 9000 1000
+  st
+end
+
+scenario polyphony
+  m 91 24 64 91 28 64 91 2B 64 91 30 64 91 34 64 91 37 64 91 3C 64 91 40 64 91 43 64 91 48 64
+  rc 3000 500
+  m 92 24 64 92 28 64 92 2B 64 92 30 64 92 34 64 92 37 64 92 3C 64 92 40 64 92 43 64 92 48 64
+  rc 3000 500
+  m 99 24 7F 99 26 7F 99 28 7F 99 2A 7F 99 2C 7F 99 2E 7F 99 30 7F 99 32 7F
+  rc 3000 500
+  st
+  m 93 30 64 93 34 64 93 37 64 93 3C 64 93 40 64 93 43 64 94 30 64 94 34 64 94 37 64
+  m 91 30 00 91 34 00
+  rc 3000 500
+  st
+  m 95 30 64 95 34 64 96 37 64 97 3C 64 98 40 64
+  rc 6000 500
+  st
+  m B1 40 7F B2 40 7F B3 40 7F
+  m 81 24 00 81 28 00 81 2B 00 82 24 00 83 30 00
+  rc 6000 500
+  st
+  m B1 40 00
+  rc 6000 500
+  st
+end
+
+scenario poly_reserve
+  s 10 00 04 04 04 02 02 02 02 02 02 00
+  m 91 24 64 91 28 64 91 2B 64 91 30 64 91 34 64 91 37 64
+  rc 2000 500
+  m 92 24 64 92 28 64 92 2B 64 92 30 64
+  rc 2000 500
+  m 93 24 64 93 28 64 93 2B 64 93 30 64
+  rc 2000 500
+  st
+  m 94 24 64 94 28 64 94 2B 64 94 30 64
+  rc 2000 500
+  st
+  s 03 00 00 00 00 18 32 0C 01 01 00 50 07
+  m 91 40 64 91 44 64 91 47 64
+  rc 3000 500
+  st
+end
+
+scenario bad_input
+  m 91 3C
+  m 64
+  m F8 91 3E F8 64 F8
+  m 91 40 64 42 64 44 64
+  rc 3000 500
+  m F0 41 10 16 12 10 00 01 00 05 03 91 3C 64
+  rc 1000 500
+  m F0 41 10 16 12 10 00 01 00 05 03 7F F7
+  rc 1000 500
+  lcd
+  m F0 41 10 16 12 10 00 01 00 05 03 78 F7 80 3C 00
+  b F0 41 10 16 12 10 00 01 01 05 03 F8 78 F7
+  m F0 7E 7F 06 01 F7
+  m F0 41 10 14 12 10 00 01 00 05 03 78 F7
+  m F0 41 10 16 11 10 00 01 00 05 03 78 F7
+  m F0 41 20 16 12 10 00 01 00 05 03 78 F7
+  m F0 41 10 16 12 10 00 F7
+  m F0 41 10 16 12 7F F7
+  m F0 41 10 16 12 20 00 00 00 5E F7
+  m F0 41 10 16 12 20 00 00 7F F7
+  m F0 41 10 16 12 00 00 00 7F F7
+  m F0 41 10 16 12 03 7F 7F 00 7F F7
+  m F0 41 10 16 12 09 00 00 00 77 F7
+  m F0 41 10 16 12 7F 7F 7F 01 01 F7
+  m 71 40
+  m A1 3C 40 D1 40 C1 7F 91 3C 64
+  rc 6000 700
+  st
+  lcd
+end
+
+scenario reset_sysex
+  rt 0 3
+  m 91 3C 64 92 40 64 99 26 7F
+  rc 4000 500
+  st
+  s 7F 00 00 00
+  rc 4000 500
+  st
+  m 91 3C 64 99 26 7F
+  rc 4000 500
+  st
+  m F0 41 10 16 12 7F 00 00 00 01 F7
+  rc 2000 500
+  st
+end
+
+scenario lcd_text
+  lcd
+  rc 2000 500
+  s 20 00 00 48 65 6C 6C 6F 20 4D 54 2D 33 32 20 57 6F 72 6C 64 21 21 21
+  rc 100 100
+  lcd
+  s 20 00 05 00 5A 5A
+  rc 100 100
+  lcd
+  lcd narrow
+  m C1 07
+  rc 100 100
+  lcd
+  lcd narrow
+  rc 50000 7000
+  lcd
+  m 99 24 7F 91 3C 64
+  rc 3000 1000
+  lcd
+  rc 6000 1000
+  lcd
+  s 20 00 00 41 42 43 44 45 46 47 48 49 4A 4B 4C 4D 4E 4F 50 51 52 53 54
+  rc 100 100
+  lcd
+  s 20 00 80 00
+  rc 100 100
+  lcd
+  m F0 41 10 16 12 20 00 00 00 5E F7
+  rc 100 100
+  lcd
+  rc 50000 5000
+  lcd
+  st
+end
+
+scenario tune_keyshift
+  s 10 00 00 4A
+  s 03 00 00 00 00 30 40 0C 00 01 00
+  s 03 00 10 00 01 10 20 18 00 01 00
+  m 91 3C 64 92 3C 64
+  rc 12000 1000
+  st
+  s 10 00 00 20
+  m 81 3C 00 91 40 64
+  rc 12000 1000
+  st
+end
+
+scenario sustain_and_hold
+  rt 0 51
+  rt 1 52
+  m 91 3C 64 92 3E 64
+  rc 6000 1000
+  m B1 40 7F B2 40 7F 81 3C 00 82 3E 00
+  rc 6000 1000
+  m B1 40 00
+  rc 12000 1000
+  st
+  m 91 3C 64 91 3C 64 91 3C 64
+  rc 5000 1000
+  m 81 3C 00
+  rc 12000 1000
+  st
+end
+
+scenario assign_modes
+  s 03 00 00 00 00 18 32 0C 01 01 00 50 07
+  s 03 00 10 00 01 18 32 0C 02 01 00 50 07
+  s 03 00 20 00 02 18 32 0C 03 01 00 50 07
+  m 91 3C 64 91 3C 64 91 3E 64 92 3C 64 92 3C 64 93 3C 64 93 3C 64
+  rc 6000 600
+  st
+  m 81 3C 00 83 3C 00
+  rc 6000 600
+  st
+end
+
+scenario idle_transition
+  m 99 2A 7F
+  rc 3000 1000
+  isactive
+  rc 100000 5000
+  isactive
+  st
+  r 4000
+  st
+  m 91 3C 64
+  rc 100 100
+  st
+end
+
+scenario settings_api
+  mastervol 50
+  partvol 0 70
+  partvol 1 0
+  reversed 1
+  nicepan 1
+  nicepartial 1
+  niceramp 0
+  m 91 3C 64 92 40 64 93 43 64
+  rc 9000 700
+  st
+  mastervol 100
+  partvol 1 255
+  rc 6000 700
+  m 99 24 7F 99 28 7F 94 30 64
+  rc 6000 700
+  st
+end
+
+scenario midi_delay_immediate
+  delay immediate
+  m 91 3C 64 92 40 64 93 43 64 94 45 64
+  rc 3000 100
+  st
+end
+
+scenario midi_delay_all
+  delay all
+  rt 0 61
+  m 91 3C 64 92 40 64 93 43 64
+  rc 3000 100
+  s 10 00 01 02 05 06
+  rc 6000 100
+  st
+end
+
+scenario flush_queue
+  m 91 3C 64 92 40 64
+  s 10 00 01 03 03 03
+  flush
+  st
+  rc 3000 1000
+  st
+end
+
+scenario fragmented_sysex
+  rtb 0 71
+  rtb 1 72
+  m 91 3C 64 92 40 64
+  rc 9000 1000
+  st
+  b F0 41 10 16 12 10 00 01 02 05 06 11 F7
+  b F0 41 10 16 12 10 00 01 02 05 06 62 F7
+  rc 3000 1000
+  st
+end

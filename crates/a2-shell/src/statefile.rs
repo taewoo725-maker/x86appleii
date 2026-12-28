@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 상태 파일: 머리(속도, 드라이브의 파일 이름과 쓰기 금지) + 코어 상태. `STATES/<기종>/` 에 둔다.
 //! C 판의 상태 파일과는 형식이 달라 서로 읽지 못한다.
 
@@ -7,6 +7,8 @@ use a2_core::state::{STATE_MAX, STATE_SIZE};
 
 pub const DIR: &str = "STATES";
 pub const QUICK: &str = "QUICK.STA";
+/// "상태 저장"을 켠 기종이 끌 때 남기는 파일
+pub const AUTO: &str = "AUTO.STA";
 const MAGIC: &[u8; 8] = b"X86A2R01";
 /// 이름 칸 = 길이 1 + 이름 120
 const NAME: usize = 121;

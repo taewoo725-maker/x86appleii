@@ -31,11 +31,19 @@ fn index(s: System) -> usize {
     machines::ALL.iter().position(|&m| m == s).unwrap_or(0)
 }
 
-/// `SystemROMS\\name` 을 `buf` 에. 읽은 길이
-fn read(t: &BspToken, v: &BootVol, name: &str, buf: &mut [u8]) -> Option<usize> {
-    let mut path = Line::new();
-    let _ = write!(path, "SystemROMS\\{name}");
-    v.read(t, path.as_str(), buf).ok()
+/// 여러 기종이 같이 쓰는 ROM 의 폴더
+const COMMON: &str = "Common";
+
+/// `name` 을 `buf` 에. `SystemROMS` 의 기종 폴더 `dir` → `Common` → 바로 아래 (옛 배치) 순서. 읽은 길이
+fn read(t: &BspToken, v: &BootVol, dir: &str, name: &str, buf: &mut [u8]) -> Option<usize> {
+    for folder in [dir, COMMON, ""] {
+        let mut path = Line::new();
+        let _ = if folder.is_empty() { write!(path, "SystemROMS\\{name}") } else { write!(path, "SystemROMS\\{folder}\\{name}") };
+        if let Ok(n) = v.read(t, path.as_str(), buf) {
+            return Some(n);
+        }
+    }
+    None
 }
 
 /// 고른 내용만 남긴다
@@ -51,7 +59,7 @@ impl Roms {
         // 진짜 Disk II 부트 ROM (없으면 대체 ROM)
         const DISK: [&str; 5] = ["DISK2.ROM", "DISKII.ROM", "P5.ROM", "341-0027.ROM", "341-0027.bin"];
         for name in DISK {
-            if read(t, v, name, buf) == Some(256) {
+            if read(t, v, COMMON, name, buf) == Some(256) {
                 self.disk = keep(t, &buf[..256]);
                 diag_note(format_args!("rom: disk SystemROMS\\{name}"));
                 break;
@@ -63,7 +71,7 @@ impl Roms {
         ];
         for (i, (names, size)) in VIDEX.into_iter().enumerate() {
             for name in names {
-                if read(t, v, name, buf) == Some(size) {
+                if read(t, v, COMMON, name, buf) == Some(size) {
                     self.videx[i] = keep(t, &buf[..size]);
                     diag_note(format_args!("rom: videx SystemROMS\\{name}"));
                     break;
@@ -71,7 +79,7 @@ impl Roms {
             }
         }
         for name in machines::GS_ROM3 {
-            if let Some(n) = read(t, v, name, buf)
+            if let Some(n) = read(t, v, machines::info(a2_core::machine::System::Gs).rom_dir, name, buf)
                 && machines::rom3_fits(&buf[..n])
             {
                 self.gs3 = keep(t, &buf[..n]);
@@ -83,7 +91,7 @@ impl Roms {
             let m = machines::info(s);
             let set = &mut self.sets[index(s)];
             for name in m.roms {
-                if let Some(n) = read(t, v, name, buf)
+                if let Some(n) = read(t, v, m.rom_dir, name, buf)
                     && machines::rom_fits(s, &buf[..n])
                 {
                     set.rom = keep(t, &buf[..n]);
@@ -94,8 +102,8 @@ impl Roms {
             // 칩 두 개를 이어 붙인 것
             if set.rom.is_none()
                 && let Some((cd, ef)) = m.chips
-                && read(t, v, cd, &mut buf[..0x2000]) == Some(0x2000)
-                && read(t, v, ef, &mut buf[0x2000..0x4000]) == Some(0x2000)
+                && read(t, v, m.rom_dir, cd, &mut buf[..0x2000]) == Some(0x2000)
+                && read(t, v, m.rom_dir, ef, &mut buf[0x2000..0x4000]) == Some(0x2000)
                 && machines::rom_fits(s, &buf[..0x4000])
             {
                 set.rom = keep(t, &buf[..0x4000]);
@@ -105,7 +113,7 @@ impl Roms {
                 diag_note(format_args!("rom: no {} ROM in SystemROMS", m.name));
             }
             for name in m.chars {
-                if let Some(n) = read(t, v, name, buf)
+                if let Some(n) = read(t, v, m.rom_dir, name, buf)
                     && machines::char_fits(s, n)
                 {
                     set.chars = keep(t, &buf[..n]);
@@ -119,6 +127,11 @@ impl Roms {
     /// 고를 수 있는지. ][+ 는 ROM 이 없어도 대체 ROM 으로 켠다
     pub fn has(&self, s: System) -> bool {
         s == System::Plus || s == System::Gs && self.gs3.is_some() || self.sets[index(s)].rom.is_some()
+    }
+
+    /// 그 기종의 ROM 파일이 USB 에 있는지
+    pub fn has_file(&self, s: System) -> bool {
+        self.sets[index(s)].rom.is_some()
     }
 
     /// IIgs 의 ROM 01·03 이 있는지

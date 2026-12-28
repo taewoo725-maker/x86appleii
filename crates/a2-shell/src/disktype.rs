@@ -91,6 +91,10 @@ impl Probe {
             Form::Blocks
         };
         let mut p = Self { form, base: 0, size, step: 0, buf: [[0; TRACK]; 3], done: None };
+        // `.woz` 는 비트 줄이라 속을 가리지 않는다
+        if ends(name, ".woz") {
+            p.unknown();
+        }
         p.check_size();
         p
     }

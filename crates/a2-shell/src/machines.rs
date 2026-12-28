@@ -4,13 +4,15 @@
 use a2_core::machine::System;
 
 /// 고를 수 있는 기종
-pub const ALL: [System; 9] = [System::Plus, System::E, System::Enhanced, System::C, System::CPlus, System::Gs, System::Laser, System::LaserEx, System::LaserEx2];
+pub const ALL: [System; 10] = [System::II, System::Plus, System::E, System::Enhanced, System::C, System::CPlus, System::Gs, System::Laser, System::LaserEx, System::LaserEx2];
 
 pub struct Info {
     /// 설정의 `Machine=` 값
     pub id: &'static str,
     pub name: &'static str,
     pub ini_dir: &'static str,
+    /// `SystemROMS` 아래 이 기종의 ROM 폴더
+    pub rom_dir: &'static str,
     pub settings: &'static str,
     pub states: &'static str,
     /// 한 파일 ROM 이름 (앞의 것부터, 내용이 맞는 것)
@@ -25,9 +27,21 @@ const PLUS: Info = Info {
     id: "APPLE2P",
     name: "Apple ][+",
     ini_dir: "INI/APPLE2P",
+    rom_dir: "Apple II+",
     settings: "INI/APPLE2P/settings.ini",
     states: "STATES/APPLE2P",
     roms: &["APPLE2P.ROM", "APPLE2PLUS.ROM", "Apple2_Plus.rom", "APPLE2+.ROM"],
+    chips: None,
+    chars: &["APPLE2P_CHAR.ROM", "341-0036.bin", "CHAR.ROM"],
+};
+const ORIGINAL: Info = Info {
+    id: "APPLE2",
+    name: "Apple ][",
+    ini_dir: "INI/APPLE2",
+    rom_dir: "Apple II",
+    settings: "INI/APPLE2/settings.ini",
+    states: "STATES/APPLE2",
+    roms: &["APPLE2O.ROM", "APPLE2INT.ROM", "apple2_intbasic_autostart.rom", "APPLE2A.ROM"],
     chips: None,
     chars: &["APPLE2P_CHAR.ROM", "341-0036.bin", "CHAR.ROM"],
 };
@@ -35,6 +49,7 @@ const E: Info = Info {
     id: "APPLE2E",
     name: "Apple //e",
     ini_dir: "INI/APPLE2E",
+    rom_dir: "Apple IIe",
     settings: "INI/APPLE2E/settings.ini",
     states: "STATES/APPLE2E",
     roms: &["APPLE2EU.ROM", "APPLE2E.ROM", "Apple2e.rom"],
@@ -45,6 +60,7 @@ const ENHANCED: Info = Info {
     id: "APPLE2EE",
     name: "Apple //e Enhanced",
     ini_dir: "INI/APPLE2EE",
+    rom_dir: "Apple IIe Enhanced",
     settings: "INI/APPLE2EE/settings.ini",
     states: "STATES/APPLE2EE",
     roms: &["APPLE2E.ROM", "APPLE2EE.ROM", "Apple2e_Enhanced.rom", "APPLE2EU.ROM"],
@@ -56,6 +72,7 @@ const IIC: Info = Info {
     id: "APPLE2C",
     name: "Apple //c",
     ini_dir: "INI/APPLE2C",
+    rom_dir: "Apple IIc",
     settings: "INI/APPLE2C/settings.ini",
     states: "STATES/APPLE2C",
     roms: &["APPLE2C.ROM", "APPLE2CO.ROM", "Apple2c.rom"],
@@ -67,6 +84,7 @@ const IICP: Info = Info {
     id: "APPLE2CP",
     name: "Apple //c+",
     ini_dir: "INI/APPLE2CP",
+    rom_dir: "Apple IIc Plus",
     settings: "INI/APPLE2CP/settings.ini",
     states: "STATES/APPLE2CP",
     roms: &["APPLE2CP.ROM", "APPLE2CPLUS.ROM", "Apple2cp.rom", "342-0625-A.bin"],
@@ -78,6 +96,7 @@ const GS: Info = Info {
     id: "APPLE2GS",
     name: "Apple IIgs",
     ini_dir: "INI/APPLE2GS",
+    rom_dir: "Apple IIgs",
     settings: "INI/APPLE2GS/settings.ini",
     states: "STATES/APPLE2GS",
     roms: &["APPLE2GS.ROM", "APPLEIIGS.ROM", "rom01.bin"],
@@ -92,6 +111,7 @@ const LASER: Info = Info {
     id: "LASER128",
     name: "Laser 128",
     ini_dir: "INI/LASER128",
+    rom_dir: "Laser 128",
     settings: "INI/LASER128/settings.ini",
     states: "STATES/LASER128",
     roms: &["LASER128.ROM"],
@@ -103,6 +123,7 @@ const LASER_EX: Info = Info {
     id: "LASER128EX",
     name: "Laser 128EX",
     ini_dir: "INI/LASER128EX",
+    rom_dir: "Laser 128EX",
     settings: "INI/LASER128EX/settings.ini",
     states: "STATES/LASER128EX",
     roms: &["LASER128EX.ROM"],
@@ -114,6 +135,7 @@ const LASER_EX2: Info = Info {
     id: "LASER128EX2",
     name: "Laser 128EX/2",
     ini_dir: "INI/LASER128EX2",
+    rom_dir: "Laser 128EX2",
     settings: "INI/LASER128EX2/settings.ini",
     states: "STATES/LASER128EX2",
     roms: &["LASER128EX2.ROM"],
@@ -123,6 +145,7 @@ const LASER_EX2: Info = Info {
 
 pub fn info(s: System) -> &'static Info {
     match s {
+        System::II => &ORIGINAL,
         System::Plus => &PLUS,
         System::E => &E,
         System::Enhanced => &ENHANCED,
@@ -161,6 +184,10 @@ pub fn rom_fits(s: System, rom: &[u8]) -> bool {
     }
     if s.is_laser() {
         return a2_core::laser::identify(rom).is_some_and(|(found, _)| found == s);
+    }
+    if s == System::II {
+        // Integer BASIC: $E000 이 JSR $F000 (][+ 의 Applesoft 는 JMP)
+        return matches!(rom.len(), 0x3000 | 0x4000 | 0x5000) && rom[rom.len() - 0x2000..][..3] == [0x20, 0x00, 0xF0];
     }
     if s == System::Plus {
         return matches!(rom.len(), 0x3000 | 0x4000 | 0x5000 | 0x8000);
@@ -209,7 +236,7 @@ mod tests {
             for (d, s) in rom[0xEE3..].iter_mut().zip(text.bytes()) {
                 *d = s | 0x80;
             }
-            for s in ALL.into_iter().filter(|&s| s != System::Plus) {
+            for s in ALL.into_iter().filter(|&s| !matches!(s, System::II | System::Plus)) {
                 assert_eq!(rom_fits(s, &rom), s == want, "{text}");
             }
         }

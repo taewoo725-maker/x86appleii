@@ -1,10 +1,10 @@
-<!-- made in Kim.T.W. 수정일 : 2026-12-28 -->
+<!-- made in Kim.T.W. 수정일 : 2026-12-29 -->
 # X86APPLEII (X86APPLEII R)
 
 **PC 를 켜면 바로 Apple II 가 뜨는 UEFI 에뮬레이터**
 
 윈도도 리눅스도 필요 없습니다. USB 메모리 하나 꽂으면, 확장 카드와 MIDI 음원 장비까지 갖춘 Apple II 가 됩니다.
-Apple ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보드·마우스·게임패드로 즐깁니다.
+Apple ][, ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보드·마우스·게임패드로 즐깁니다.
 
 ![X86APPLEII 첫 화면 (자체 대체 ROM)](docs/img/boot.png)
 
@@ -13,7 +13,16 @@ Apple ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보드·
 - **설계서:** [docs/설계서.md](docs/설계서.md)
 - **내려받기:** [Releases](../../releases/latest)
 
-## 새 소식 — 3.1.5
+## 새 소식 — 3.1.9
+
+- **원조 Apple ][ (Integer BASIC):** 켜면 `*` 모니터가 뜹니다. `Ctrl+B` 로 BASIC, `6 Ctrl+P` 다음 Enter 로 디스크 부팅.
+- **Win+H 도움말:** 지금 열린 화면이 무엇이고 어떻게 쓰는지 설명합니다.
+- **디스크:** 복사 방지 `.woz`, 압축 `.gz`(읽기 전용), 드라이브 1↔2 맞바꾸기, 10 MB 새 하드 만들기
+- **그 밖:** 6502 디버거, 화면 글자 저장, 슬롯 구성 저장·불러오기, 드라이브 소리, 섀도 마스크
+- **ROM 폴더:** `SystemROMS\기종이름` 과 `SystemROMS\Common` 에 나눠 담을 수 있습니다.
+- 확인하지 못한 것: 실제 PC (가상 PC 에서만 확인)
+
+## 3.1.5 의 소식
 
 - **무선랜:** F10 → 설정 → 네트워크 → 무선 네트워크에서 공유기에 접속합니다. 실제 무선 카드로는 아직 확인하지 않았습니다.
 - **F9 MIDI 전면창:** 어느 기종에서나 MIDI 카드 없이 곡을 연주합니다.
@@ -60,11 +69,14 @@ Apple ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보드·
 
 | 기종 | 내용 | 필요한 ROM (`SystemROMS\`) |
 |---|---|---|
+| Apple ][ | Integer BASIC, 처음 모니터 | `APPLE2O.ROM` |
 | Apple ][+ | 슬롯 0~7 | `APPLE2P.ROM` (없으면 대체 ROM) |
 | Apple //e · //e Enhanced | 80열, 더블 HiRes, 보조 메모리 | `APPLE2EU.ROM` · `APPLE2E.ROM` |
 | Apple //c · //c+ | 내장 드라이브·직렬·마우스, //c+ 는 4 MHz 와 3.5 드라이브 | `APPLE2C.ROM` · `APPLE2CP.ROM` |
 | Apple IIgs (ROM 01) | Super Hi-Res, Ensoniq 소리, GS/OS | `APPLE2GS.ROM` |
 | Laser 128 · 128EX · 128EX2 | VTech 의 //c 호환기 | `LASER128*.ROM` |
+
+ROM 은 `SystemROMS\` 바로 아래에 두거나 기종 폴더(`Apple II`, `Apple II+`, `Apple IIe`, `Apple IIe Enhanced`, `Apple IIc`, `Apple IIc Plus`, `Apple IIgs`, `Laser 128`, `Laser 128EX`, `Laser 128EX2`)에 나눠 담습니다. 여러 기종이 같이 쓰는 ROM 은 `Common` 폴더입니다.
 
 ## X86APPLEII 의 특징
 
@@ -89,13 +101,14 @@ MIDI 카드가 없을 때는 **Home** 으로 음원을 고릅니다 (롬이 없�
 ## 써 보기
 
 1. 64비트 PC (UEFI), FAT32 USB 메모리, 키보드를 준비합니다.
-2. 릴리스의 `full` zip 을 USB 맨 위에 풉니다.
+2. 릴리스의 `전체파일` zip 을 USB 맨 위에 풉니다.
 3. PC 설정에서 Secure Boot 와 CSM 을 끄고 USB 로 부팅합니다.
 4. 디스크 이미지는 `Storage Device\DISK\`, 하드 이미지는 `Storage Device\HARDDISK\` 에 넣습니다.
 
 | 키 | 하는 일 |
 |---|---|
 | F10 | 메뉴 |
+| Win+H | 지금 화면의 도움말 |
 | F3 · F4 | 드라이브 1·2 디스크 (Ctrl 을 함께 누르면 하드 디스크) |
 | F12 · Ctrl+F12 | 리셋 · 전원 다시 켜기 |
 | F9 | MIDI 전면창 |
@@ -119,8 +132,8 @@ X86MSX 에서의 확인 상태는 [X86MSX 지원 하드웨어 표](https://githu
 
 ## 아직 안 되는 것
 
-- DOS 3.3 부팅은 확인하지 못했습니다.
-- `.woz` 이미지, Uthernet II 의 MACRAW 방식
+- `.d13` (13섹터) 디스크, Uthernet II 의 MACRAW 방식
+- IIgs 디버거, 가상 하드에서 GS/OS
 - MIDI 설정의 공간 음향·MIDI IN·녹음기
 
 ## 소스에서 만들기

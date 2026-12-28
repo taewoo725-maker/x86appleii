@@ -162,10 +162,33 @@ impl Files {
         self.call_for(5 + data.len() as u64 / (1 << 20) * 3, st, |st, tag| st.client().commit(tag, path, data.len() as u64)).is_ok()
     }
 
+    /// `head` 로 시작하고 나머지는 0 인 `total` 바이트 파일을 [`Self::write`] 처럼 한 번에 확정
+    pub fn write_sparse(&mut self, st: &mut Storage, path: &str, head: &[u8], total: u64) -> bool {
+        io_boot::allow_writes();
+        let zeros = [0u8; 16 * 1024];
+        let mut done = 0;
+        while done < total {
+            let left = (total - done).min(zeros.len() as u64) as usize;
+            let part = if done < head.len() as u64 { &head[done as usize..] } else { &zeros[..left] };
+            let part = &part[..part.len().min(left)];
+            if self.call(st, |st, tag| st.client().append(tag, done, part)).is_err() {
+                return false;
+            }
+            done += part.len() as u64;
+        }
+        self.call_for(5 + total / (1 << 20) * 3, st, |st, tag| st.client().commit(tag, path, total)).is_ok()
+    }
+
     /// 폴더를 만든다 (이미 있으면 성공). 부모부터 차례로 준다
     pub fn mkdirs(&mut self, st: &mut Storage, dirs: &[&str]) -> bool {
         io_boot::allow_writes();
         dirs.iter().all(|d| self.call(st, |st, tag| st.client().mkdir(tag, d)).is_ok())
+    }
+
+    /// 파일을 지운다
+    pub fn remove(&mut self, st: &mut Storage, path: &str) -> bool {
+        io_boot::allow_writes();
+        self.call(st, |st, tag| st.client().remove(tag, path)).is_ok()
     }
 
     /// `dir` 의 항목마다 (이름, 크기, 폴더인가)

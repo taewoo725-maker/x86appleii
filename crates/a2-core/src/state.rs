@@ -171,7 +171,10 @@ impl Machine {
             let tail = data.get(self.base_size() + extra..)?;
             let (magic, rest) = tail.split_first_chunk::<4>()?;
             let slots = Slots::from_bytes(rest.first_chunk()?, self.system())?;
-            (magic == SLOT_MAGIC && Self::second_disk(&slots) == extra && extra + tail.len() == self.slots_size(&slots)).then_some(slots)
+            // MIDI 카드의 상태를 넣기 전에 저장한 파일은 그만큼 짧다
+            let old = if slots.has(crate::slots::Card::Midi) { crate::addon::Midi::STATE } else { 0 };
+            let (size, len) = (self.slots_size(&slots), extra + tail.len());
+            (magic == SLOT_MAGIC && Self::second_disk(&slots) == extra && (len == size || len + old == size)).then_some(slots)
         })
     }
 
@@ -182,7 +185,7 @@ impl Machine {
     /// 구성에 매이지 않는 부분의 크기
     fn base_size(&self) -> usize {
         match self.system() {
-            System::Plus => STATE_SIZE,
+            System::II | System::Plus => STATE_SIZE,
             System::C => STATE_SIZE_C,
             System::CPlus => STATE_SIZE_CP,
             System::Gs => STATE_SIZE,
@@ -362,5 +365,20 @@ mod tests {
         assert_eq!(*m.slots(), slots);
         let mut b = vec![0; STATE_MAX];
         assert_eq!(m.save_state(&mut b), Some(n));
+    }
+
+    #[test]
+    fn midi_card_state_round_trip_and_old_files() {
+        let mut m = booted();
+        let mut slots = *m.slots();
+        slots.card[2] = crate::slots::Card::Midi;
+        m.set_slots(slots);
+        assert!(m.slots().has(crate::slots::Card::Midi));
+        let mut a = vec![0; STATE_MAX];
+        let n = m.save_state(&mut a).unwrap();
+        assert_eq!(m.load_state(&a[..n]), Ok(()));
+        // 옛 파일: MIDI 칸이 없다
+        assert_eq!(m.load_state(&a[..n - crate::addon::Midi::STATE]), Ok(()));
+        assert_eq!(m.load_state(&a[..n - 1]), Err(StateError::Bad));
     }
 }

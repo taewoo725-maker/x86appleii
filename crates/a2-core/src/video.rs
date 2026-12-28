@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-28
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! Apple ][+ 화면: 텍스트 40열, LoRes, HiRes(NTSC 근사 색), 혼합, 페이지 1/2. X86APPLEII 2.9.11 `src/video.c` 를 옮김.
 //!
 //! 출력은 560×192 색 번호(LoRes 16색). HiRes 화소 하나 = 2점, 텍스트·LoRes 한 칸 = 14점.
@@ -47,6 +47,43 @@ pub(crate) struct Source<'a> {
 
 fn text_base(row: usize) -> usize {
     0x400 + (row & 7) * 0x80 + (row >> 3) * 0x28
+}
+
+/// 글자 화면을 글로: 줄마다 뒤 빈칸을 떼고 `\r\n`. 그림만 있는 화면이면 0, `out` 은 2048 바이트면 넉넉
+pub(crate) fn text(s: &Source<'_>, m: Mode, out: &mut [u8]) -> usize {
+    let first = if m.text { 0 } else if m.mixed { 20 } else { return 0 };
+    let cols = if m.iie && m.col80 { 80 } else { 40 };
+    let mut n = 0;
+    for row in first..24 {
+        let base = text_base(row) + if m.shows_page2() { 0x400 } else { 0 };
+        let mut line = [b' '; 80];
+        for (i, ch) in line.iter_mut().enumerate().take(cols) {
+            let c = if cols == 40 { s.ram[base + i] } else if i & 1 == 0 { s.aux[base + i / 2] } else { s.ram[base + i / 2] };
+            *ch = ascii(m, c);
+        }
+        let end = line.iter().rposition(|&c| c != b' ').map_or(0, |e| e + 1);
+        for &b in line[..end].iter().chain(b"\r\n") {
+            if let Some(o) = out.get_mut(n) {
+                *o = b;
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// 화면 코드 → ASCII. MouseText 는 빈칸
+fn ascii(m: Mode, c: u8) -> u8 {
+    let six = |c: u8| if c & 0x3F < 0x20 { (c & 0x3F) + 0x40 } else { c & 0x3F };
+    let a = c & 0x7F;
+    match c {
+        _ if !m.iie => six(c),
+        0x80.. if a < 0x20 => a + 0x40,
+        0x80.. => if a == 0x7F { b' ' } else { a },
+        0x60.. if m.altchar => c,
+        0x40..0x60 if m.altchar => b' ',
+        _ => six(c),
+    }
 }
 
 fn hires_base(y: usize) -> usize {

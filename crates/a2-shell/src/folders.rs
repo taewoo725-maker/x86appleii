@@ -7,6 +7,8 @@ pub const ROOT: &str = "Storage Device";
 pub const DISK: &str = "Storage Device/DISK";
 pub const HARD: &str = "Storage Device/HARDDISK";
 pub const CAS: &str = "Storage Device/CAS";
+/// 가상 하드로 쓰는 폴더들이 있는 곳 (X86MSX 와 같음)
+pub const VIRT: &str = "Storage Device/VMFolder";
 
 pub const OLD_DISK: &str = "DISKS";
 pub const OLD_HARD: &str = "HARDDISK";
@@ -43,6 +45,7 @@ pub fn chain(dir: &'static str) -> &'static [&'static str] {
     match dir {
         DISK => &[ROOT, DISK],
         HARD => &[ROOT, HARD],
+        VIRT => &[ROOT, VIRT],
         CAS => &[ROOT, CAS],
         OLD_DISK => &[OLD_DISK],
         OLD_HARD => &[OLD_HARD],

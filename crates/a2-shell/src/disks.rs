@@ -1,11 +1,12 @@
-// made in Kim.T.W. 수정일 : 2026-12-28
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 디스크 파일 — USB 의 `DISKS` 폴더에서 읽고, 바뀐 내용을 원래 형식으로 되돌려 쓴다.
 
 use crate::files::Files;
 use crate::harddisk::Drives;
 use a2_shell::folders;
 use a2_shell::config::Config;
-use a2_core::nib::{DSK_SIZE, NIB_SIZE};
+use a2_core::nib::DSK_SIZE;
+use a2_core::woz::WOZ_MAX;
 use core::cmp::Ordering;
 use a2_shell::disklist::{self, List, Name, Path};
 use a2_shell::disktype;
@@ -37,7 +38,7 @@ pub type Note = &'static str;
 
 impl Disks {
     pub fn new(t: &BspToken) -> Option<Self> {
-        let image = hal::uefi::alloc_pages(t, NIB_SIZE, false)?;
+        let image = hal::uefi::alloc_pages(t, WOZ_MAX, false)?;
         Some(Self { list: List::new(), names: [None; 4], protect: [false; 4], last_active: [0; 4], failed: [false; 4], image })
     }
 
@@ -50,13 +51,24 @@ impl Disks {
         if apple.disk_dirty(drive) && !self.save(files, st, apple, drive) {
             return "저장하지 못한 내용이 있어 바꾸지 않았습니다";
         }
-        let Ok(n) = files.read(st, path(&name).as_str(), self.image) else { return "디스크 읽기 실패" };
+        let inner = disklist::gz_inner(name.as_str());
+        let n = if inner.is_some() {
+            // 뒤쪽 절반에 읽어 앞쪽 절반에 푼다
+            let (out, packed) = self.image.split_at_mut(WOZ_MAX / 2);
+            let Ok(n) = files.read(st, path(&name).as_str(), packed) else { return "디스크 읽기 실패" };
+            let Ok(n) = a2_shell::gunzip::gunzip(&packed[..n], out) else { return "압축을 풀지 못했습니다" };
+            n
+        } else {
+            let Ok(n) = files.read(st, path(&name).as_str(), self.image) else { return "디스크 읽기 실패" };
+            n
+        };
+        let shown = inner.unwrap_or(name.as_str());
         // 이름의 순서와 속의 순서가 다른 파일은 속을 따른다 (모르는 디스크는 이름대로)
-        let order = match disktype::identify(name.as_str(), &self.image[..n]) {
+        let order = match disktype::identify(shown, &self.image[..n]) {
             (disktype::Kind::Unknown, _) => disklist::order_of(name.as_str()),
             (_, order) => order,
         };
-        if !apple.insert_disk(drive, &self.image[..n], order, self.protect[drive]) {
+        if !apple.insert_disk(drive, &self.image[..n], order, self.protect[drive] || inner.is_some()) {
             return "모르는 형식이나 크기의 디스크";
         }
         self.names[drive] = Some(name);
@@ -114,13 +126,47 @@ impl Disks {
         }
     }
 
+    /// 드라이브 1·2 의 디스크를 서로 바꾼다 (쓰기 금지 설정은 드라이브에 남는다)
+    pub fn swap(&mut self, files: &mut Files, st: &mut Storage, apple: &mut dyn Drives) -> Note {
+        let (a, b) = (self.names[0], self.names[1]);
+        if a.is_none() && b.is_none() {
+            return "바꿀 디스크가 없습니다";
+        }
+        for d in 0..2 {
+            let said = self.eject(files, Some(st), apple, d);
+            if !said.is_empty() {
+                return said;
+            }
+        }
+        for (d, name) in [(0, b), (1, a)] {
+            if let Some(name) = name {
+                let said = self.insert(files, st, apple, d, name);
+                if !said.is_empty() {
+                    return said;
+                }
+            }
+        }
+        "드라이브 1·2 의 디스크를 맞바꿨습니다"
+    }
+
+    /// 압축한 디스크는 늘 쓰기 금지
+    pub fn locked(&self, drive: usize) -> bool {
+        self.names[drive].is_some_and(|n| disklist::gz_inner(n.as_str()).is_some())
+    }
+
     /// 바뀐 내용을 파일에 쓴다. 성공(또는 쓸 것 없음)이면 `true`
     pub fn save(&mut self, files: &mut Files, st: &mut Storage, apple: &mut dyn Drives, drive: usize) -> bool {
         let Some(name) = self.names[drive] else { return true };
         if !apple.disk_dirty(drive) {
             return true;
         }
-        let ok = apple.disk_image(drive, self.image).is_some_and(|n| files.write(st, path(&name).as_str(), &self.image[..n]));
+        // 압축 파일을 풀린 내용으로 덮어쓰지 않는다
+        if self.locked(drive) {
+            return false;
+        }
+        // `.woz` 는 원래 파일을 다시 읽어 트랙만 바꾼다
+        let base = apple.disk_patch_len(drive).is_none_or(|len| files.read(st, path(&name).as_str(), self.image).is_ok_and(|n| n == len));
+        let ok = base && apple.disk_image(drive, self.image).is_some_and(|n| files.write(st, path(&name).as_str(), &self.image[..n]));
         if ok {
             apple.disk_saved(drive);
         }

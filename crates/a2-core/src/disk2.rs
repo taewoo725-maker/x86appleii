@@ -1,9 +1,10 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
-//! Disk II 컨트롤러 + 드라이브 2대. X86APPLEII 2.9.11 `src/disk2.c` 를 옮김 (WOZ·IWM 은 아직 없음).
+// made in Kim.T.W. 수정일 : 2026-12-29
+//! Disk II 컨트롤러 + 드라이브 2대. X86APPLEII 2.9.11 `src/disk2.c` 를 옮김 (IWM 은 일부만).
 //!
 //!   $C0n0~7 스텝 모터 위상, 8/9 모터 끔/켬 (끔은 약 1초 뒤), A/B 드라이브 1/2, C/D Q6, E/F Q7 (n = 8 + 슬롯)
 //!
 //! 디스크는 니블 트랙으로 들고 있고 회전은 사이클로 센다: 1 니블 = 32 사이클.
+//! `.woz` 는 니블이 아니라 비트 줄로 돈다 ([`crate::woz`]): `pos` 는 비트 자리, 머리는 1/4 트랙까지.
 //! 읽기 래치는 새 니블에서 비트 7 이 서고, 한 번 읽으면 다음 니블까지 내려간다.
 
 use crate::hdd::{BlockIo, UNITS, Unit};
@@ -11,13 +12,17 @@ use crate::nib::{self, DSK_SIZE, NIB_SIZE, Order, TRACK_LEN, TRACKS};
 use crate::smartport::SmartPort;
 use crate::sony::{self, Sony};
 use crate::state::{Reader, Writer};
+use crate::woz::{self, SLOTS, Woz};
 
 const CYC_PER_NIB: u64 = 32;
 /// 모터 끔 지연 약 1초
 const MOTOR_DELAY: u64 = 1_020_484;
 
 pub struct Drive {
-    pub(crate) nib: [[u8; TRACK_LEN]; TRACKS],
+    /// 니블 트랙 (앞의 35 칸). `.woz` 는 칸마다 트랙 비트
+    pub(crate) nib: [[u8; TRACK_LEN]; SLOTS],
+    pub(crate) is_woz: bool,
+    woz: Woz,
     pub(crate) loaded: bool,
     pub(crate) wp: bool,
     order: Order,
@@ -34,11 +39,36 @@ pub struct Drive {
 
 impl Drive {
     const fn new() -> Self {
-        Self { nib: [[0; TRACK_LEN]; TRACKS], loaded: false, wp: false, order: Order::Dos, is_nib: false, dirty: false, ht: 0, pos: 0, last_read: 0, spin_cycle: 0 }
+        Self { nib: [[0; TRACK_LEN]; SLOTS], is_woz: false, woz: Woz::EMPTY, loaded: false, wp: false, order: Order::Dos, is_nib: false, dirty: false, ht: 0, pos: 0, last_read: 0, spin_cycle: 0 }
     }
 
     pub(crate) fn track(&self) -> usize {
         usize::from(self.ht).div_ceil(2).min(TRACKS - 1)
+    }
+
+    /// 트랙 `t` 의 니블. `.woz` 는 비트를 풀어 `buf` 에 담는다
+    pub(crate) fn nibbles<'a>(&'a self, t: usize, buf: &'a mut [u8; TRACK_LEN]) -> &'a [u8; TRACK_LEN] {
+        if !self.is_woz {
+            return &self.nib[t];
+        }
+        self.woz.nibbles(&self.nib, t, buf);
+        buf
+    }
+
+    /// 쓰기 금지 (설정 또는 `.woz` 파일 자체)
+    fn locked(&self) -> bool {
+        self.wp || self.is_woz && self.woz.protected
+    }
+
+    /// 머리의 1/4 트랙. 이웃한 위상이 함께 켜져 있으면 사이에 선다
+    fn quarter(&self, phases: u8) -> usize {
+        let (q, p) = (usize::from(self.ht) * 2, self.ht & 3);
+        let on = |p: u8| phases & 1 << (p & 3) != 0;
+        match (on(p), on(p + 3), on(p + 1)) {
+            (true, true, false) => q.saturating_sub(1),
+            (true, false, true) => q + 1,
+            _ => q,
+        }
     }
 }
 
@@ -52,6 +82,8 @@ pub struct Disk2 {
     pub(crate) q7: bool,
     wptr: usize,
     writing: bool,
+    /// `.woz` 에 아직 다 쓰지 않은 바이트와 받은 시각
+    out: Option<(u8, u64)>,
     /// //c 의 IWM: 모드 레지스터와 상태 읽기가 있다
     pub(crate) iwm: bool,
     pub(crate) iwm_mode: u8,
@@ -66,6 +98,8 @@ pub struct Disk2 {
     sent_at: u64,
     /// 스테퍼 위상 네 줄 (비트 = 위상)
     pub(crate) phases: u8,
+    /// 머리가 움직인 횟수 (드라이브 소리)
+    pub(crate) steps: u32,
     /// IIgs: `sel35` 가 켜지면 드라이브 1·2 가 모두 3.5
     pub(crate) gs: bool,
     pub(crate) d35: [Sony; sony::DRIVES],
@@ -87,7 +121,7 @@ fn noise(now: u64) -> u8 {
 
 impl Disk2 {
     pub const fn new() -> Self {
-        Self { d: [Drive::new(), Drive::new()], cur: 0, motor: false, motor_off_at: 0, q6: false, q7: false, wptr: 0, writing: false, iwm: false, iwm_mode: 0, int35: false, sel35: false, hdsel: false, off525: false, sent_at: 0, phases: 0, gs: false, d35: [Sony::new(), Sony::new()], port: SmartPort::new() }
+        Self { d: [Drive::new(), Drive::new()], cur: 0, motor: false, motor_off_at: 0, q6: false, q7: false, wptr: 0, writing: false, out: None, iwm: false, iwm_mode: 0, steps: 0, int35: false, sel35: false, hdsel: false, off525: false, sent_at: 0, phases: 0, gs: false, d35: [Sony::new(), Sony::new()], port: SmartPort::new() }
     }
 
     fn motor_on(&mut self, now: u64) -> bool {
@@ -100,9 +134,20 @@ impl Disk2 {
     /// 마지막으로 맞춘 뒤 흐른 사이클만큼 돌린다 (모터가 돌 때만)
     fn spin(&mut self, now: u64) {
         let on = self.motor_on(now);
+        let (phases, writing) = (self.phases, self.out.is_some());
         let d = &mut self.d[self.cur];
         if !on {
             d.spin_cycle = now;
+            return;
+        }
+        if d.is_woz {
+            d.woz.seek(d.quarter(phases), &mut d.pos);
+            // 쓰는 동안 비트 자리는 쓰기가 옮긴다
+            if !writing {
+                let n = d.woz.elapsed(now.saturating_sub(d.spin_cycle));
+                d.woz.run(&d.nib, &mut d.pos, n);
+                d.spin_cycle = now;
+            }
             return;
         }
         let steps = now.saturating_sub(d.spin_cycle) / CYC_PER_NIB;
@@ -110,14 +155,29 @@ impl Disk2 {
         d.spin_cycle += steps * CYC_PER_NIB;
     }
 
+    /// `.woz`: 받아 둔 바이트를 다음 바이트까지 흐른 비트만큼 트랙에 적는다
+    fn put_out(&mut self, now: u64, last: bool) {
+        let Some((v, at)) = self.out.take() else { return };
+        let d = &mut self.d[self.cur];
+        let n = d.woz.cells(now.saturating_sub(at));
+        // 마지막 바이트이거나 한참 뒤면 8 비트
+        let n = if last || !(1..=40).contains(&n) { 8 } else { n };
+        if d.woz.write(&mut d.nib, &mut d.pos, v, n) {
+            d.dirty = true;
+        }
+        d.spin_cycle = now;
+    }
+
     /// 위상 p 를 켤 때 머리를 반트랙 옮긴다
     fn step_on(&mut self, p: u8) {
         let d = &mut self.d[self.cur];
+        let was = d.ht;
         if p == (d.ht + 1) & 3 && d.ht < 68 {
             d.ht += 1;
         } else if p == (d.ht + 3) & 3 && d.ht > 0 {
             d.ht -= 1;
         }
+        self.steps = self.steps.wrapping_add(u32::from(d.ht != was));
     }
 
     /// 지금 고른 3.5 드라이브
@@ -213,7 +273,10 @@ impl Disk2 {
             }
             12 => self.q6 = false,
             13 => self.q6 = true,
-            14 => (self.q7, self.writing) = (false, false),
+            14 => {
+                self.put_out(now, true);
+                (self.q7, self.writing) = (false, false);
+            }
             _ => {
                 self.q7 = true;
                 if !self.writing {
@@ -266,7 +329,12 @@ impl Disk2 {
         }
         // 쓰기: Q7·Q6 이 높을 때 홀수 주소로 쓴 값을 트랙에 이어 적는다
         if write && odd && self.q7 && self.q6 {
-            if self.d[self.cur].loaded && !self.d[self.cur].wp && self.motor_on(now) {
+            if self.d[self.cur].loaded && !self.d[self.cur].locked() && self.motor_on(now) {
+                if self.d[self.cur].is_woz {
+                    self.put_out(now, false);
+                    self.out = Some((v, now));
+                    return 0;
+                }
                 let d = &mut self.d[self.cur];
                 let t = d.track();
                 d.nib[t][self.wptr] = v;
@@ -277,7 +345,7 @@ impl Disk2 {
             }
             return 0;
         }
-        let protect = |d: &Drive| if d.wp { 0x80 } else { 0 };
+        let protect = |d: &Drive| if d.locked() { 0x80 } else { 0 };
         // IWM 상태: 비트 7 쓰기 금지, 5 모터 켜짐, 0~4 모드
         if self.iwm && !write && self.q6 && !self.q7 {
             let on = self.motor && self.motor_off_at == 0;
@@ -298,7 +366,10 @@ impl Disk2 {
             return if self.iwm && !self.gs { noise(now) } else { 0 };
         }
         let d = &mut self.d[self.cur];
-        let n = d.nib[d.track()][d.pos];
+        if d.is_woz {
+            return d.woz.latch;
+        }
+        let n = d.nib[d.track()][d.pos % TRACK_LEN];
         if d.last_read == d.pos + 1 {
             return n & 0x7F;
         }
@@ -306,21 +377,30 @@ impl Disk2 {
         n
     }
 
-    /// 디스크 넣기: 섹터 이미지 143,360 바이트 또는 `.nib` 232,960 바이트. 크기가 다르면 `false`
+    /// 디스크 넣기: 섹터 이미지 143,360 바이트, `.nib` 232,960 바이트 또는 `.woz`. 못 읽으면 `false`
     pub(crate) fn insert(&mut self, drive: usize, data: &[u8], order: Order, wp: bool) -> bool {
+        if drive & 1 == self.cur {
+            self.out = None;
+        }
         let d = &mut self.d[drive & 1];
+        if woz::is_woz(data) {
+            let Some(w) = Woz::load(data, &mut d.nib) else { return false };
+            (d.woz, d.is_woz, d.is_nib) = (w, true, false);
+            (d.order, d.wp, d.loaded, d.dirty, d.pos, d.last_read) = (order, wp, true, false, 0, 0);
+            return true;
+        }
         match data.len() {
             DSK_SIZE => {
-                for (t, track) in d.nib.iter_mut().enumerate() {
+                for (t, track) in d.nib.iter_mut().take(TRACKS).enumerate() {
                     nib::encode_image_track(data, order, t, track);
                 }
             }
             NIB_SIZE => {
-                d.nib.as_flattened_mut().copy_from_slice(data);
+                d.nib[..TRACKS].as_flattened_mut().copy_from_slice(data);
             }
             _ => return false,
         }
-        d.is_nib = data.len() == NIB_SIZE;
+        (d.is_nib, d.is_woz) = (data.len() == NIB_SIZE, false);
         (d.order, d.wp, d.loaded, d.dirty, d.pos, d.last_read) = (order, wp, true, false, 0, 0);
         true
     }
@@ -338,6 +418,7 @@ impl Disk2 {
     pub(crate) fn iwm_reset(&mut self) {
         (self.motor, self.motor_off_at, self.iwm_mode) = (false, 0, 0);
         (self.q6, self.q7, self.writing) = (false, false, false);
+        self.out = None;
         self.phases = 0;
         self.port.lines(0);
     }
@@ -348,14 +429,18 @@ impl Disk2 {
         if !d.loaded {
             return None;
         }
+        if d.is_woz {
+            // `out` 에는 원래 파일이 들어 있어야 한다
+            return d.woz.store(&d.nib, out);
+        }
         if d.is_nib {
             let out = out.get_mut(..NIB_SIZE)?;
-            out.copy_from_slice(d.nib.as_flattened());
+            out.copy_from_slice(d.nib[..TRACKS].as_flattened());
             return Some(NIB_SIZE);
         }
         let out = out.get_mut(..DSK_SIZE)?;
         out.fill(0);
-        for (t, track) in d.nib.iter().enumerate() {
+        for (t, track) in d.nib.iter().take(TRACKS).enumerate() {
             if !nib::decode_image_track(track, d.order, t, out) {
                 return None;
             }
@@ -395,11 +480,17 @@ impl Disk2 {
         }
         self.wptr = usize::from(r.u16()) % TRACK_LEN;
         for d in &mut self.d {
-            d.pos = r.u32() as usize % TRACK_LEN;
+            d.pos = r.u32() as usize % (TRACK_LEN * 8);
             d.last_read = (r.u32() as usize).min(TRACK_LEN);
             d.spin_cycle = r.u64();
             r.u64();
         }
+    }
+
+    /// 저장할 때 원래 파일이 먼저 있어야 하는지: 그 길이
+    pub(crate) fn patch_len(&self, drive: usize) -> Option<usize> {
+        let d = &self.d[drive & 1];
+        d.is_woz.then(|| d.woz.file_len())
     }
 
     /// 모터가 도는 드라이브 (비트 0 = 드라이브 1)

@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! Apple 화면(560×192 색 번호)을 PC 화면에 4:3 으로 키워 그린다. 색·모니터 종류는 X86APPLEII 2.9.11 (`fe.c`).
 
 use crate::gfx::Canvas;
@@ -56,7 +56,7 @@ pub fn place(w: usize, h: usize) -> (usize, usize, usize, usize) {
 }
 
 /// `0x00RRGGBB` 그림(`width`×`height`)을 [`place`] 자리에 키워 그린다 (IIgs 화면)
-pub fn draw_rgb(c: &mut Canvas<'_>, src: &[u32], width: usize, height: usize, monitor: Monitor, scanlines: bool) {
+pub fn draw_rgb(c: &mut Canvas<'_>, src: &[u32], width: usize, height: usize, monitor: Monitor, scanlines: bool, mask: bool) {
     let (x, y, sw, sh) = place(c.w, c.h);
     let cw = c.w;
     for sy in 0..height {
@@ -73,6 +73,9 @@ pub fn draw_rgb(c: &mut Canvas<'_>, src: &[u32], width: usize, height: usize, mo
             *p = if monitor == Monitor::Color { v } else { tint(v, monitor) };
             at += step;
         }
+        if mask {
+            shadow(&mut c.px[first..first + sw]);
+        }
         for dy in y0 + 1..y1 {
             c.px.copy_within(first..first + sw, dy * cw + x);
         }
@@ -85,8 +88,18 @@ pub fn draw_rgb(c: &mut Canvas<'_>, src: &[u32], width: usize, height: usize, mo
     }
 }
 
+/// 섀도 마스크: 칸마다 R·G·B 하나만 밝게, 나머지는 3/4. 늘리기 전 첫 줄에만 해서 부담이 거의 없다
+fn shadow(row: &mut [u32]) {
+    const DIM: [u32; 3] = [0x00_FFFF, 0xFF_00FF, 0xFF_FF00];
+    for three in row.chunks_mut(3) {
+        for (p, dim) in three.iter_mut().zip(DIM) {
+            *p -= (*p >> 2) & 0x3F_3F3F & dim;
+        }
+    }
+}
+
 /// 그림만 그린다 (둘레는 건드리지 않음)
-pub fn draw(c: &mut Canvas<'_>, frame: &[u8], monitor: Monitor, scanlines: bool) {
+pub fn draw(c: &mut Canvas<'_>, frame: &[u8], monitor: Monitor, scanlines: bool, mask: bool) {
     let pal = palette(monitor);
     let (x, y, sw, sh) = place(c.w, c.h);
     let cw = c.w;
@@ -103,6 +116,9 @@ pub fn draw(c: &mut Canvas<'_>, frame: &[u8], monitor: Monitor, scanlines: bool)
         for p in &mut c.px[first..first + sw] {
             *p = pal[usize::from(src[at >> 16] & 15)];
             at += step;
+        }
+        if mask {
+            shadow(&mut c.px[first..first + sw]);
         }
         for dy in y0 + 1..y1 {
             c.px.copy_within(first..first + sw, dy * cw + x);
@@ -121,6 +137,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shadow_mask_keeps_one_colour_per_column() {
+        let mut row = [0x80_8080; 4];
+        shadow(&mut row);
+        assert_eq!(row, [0x80_6060, 0x60_8060, 0x60_6080, 0x80_6060]);
+    }
+
+    #[test]
     fn placed_in_middle_4_by_3() {
         assert_eq!(place(1920, 1080), (240, 0, 1440, 1080));
         assert_eq!(place(800, 1000), (0, 200, 800, 600));
@@ -131,7 +154,7 @@ mod tests {
         for (w, h) in [(640usize, 480usize), (1920, 1080), (1280, 1024)] {
             let mut px = vec![0x12_34_56u32; w * h];
             let frame = vec![15u8; WIDTH * HEIGHT];
-            draw(&mut Canvas { px: &mut px, w, h }, &frame, Monitor::Color, false);
+            draw(&mut Canvas { px: &mut px, w, h }, &frame, Monitor::Color, false, false);
             let (x, y, sw, sh) = place(w, h);
             for (i, p) in px.iter().enumerate() {
                 let inside = (x..x + sw).contains(&(i % w)) && (y..y + sh).contains(&(i / w));

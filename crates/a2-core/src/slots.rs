@@ -161,7 +161,7 @@ impl Slots {
     pub fn standard(system: System) -> Self {
         use Card::{Builtin as B, DiskII, Ext80, HardDisk, LanguageCard, None as X};
         let (card, aux) = match system {
-            System::Plus => ([LanguageCard, X, X, X, X, X, DiskII, HardDisk], X),
+            System::II | System::Plus => ([LanguageCard, X, X, X, X, X, DiskII, HardDisk], X),
             System::E | System::Enhanced => ([B, X, X, B, X, X, DiskII, HardDisk], Ext80),
             System::C | System::CPlus => ([B, X, B, B, B, B, B, B], B),
             System::Gs => ([B, B, B, B, B, B, B, HardDisk], B),
@@ -176,10 +176,10 @@ impl Slots {
     /// 나머지 기종은 붙박이라 [`Self::standard`] 그대로
     pub fn recommended(system: System) -> Self {
         let mut s = Self::standard(system);
-        if matches!(system, System::Plus | System::E | System::Enhanced) {
+        if matches!(system, System::II | System::Plus | System::E | System::Enhanced) {
             (s.card[1], s.card[2], s.card[4], s.card[5]) = (Card::Printer, Card::SuperSerial, Card::Mockingboard, Card::Z80);
         }
-        if system == System::Plus {
+        if matches!(system, System::II | System::Plus) {
             s.card[3] = Card::Videx;
         }
         s
@@ -191,14 +191,14 @@ impl Slots {
         const PORT: &[Card] = &[Card::Builtin, Card::None];
         match (system, at) {
             (System::E | System::Enhanced, Place::Aux) => &[Card::Ext80, Card::RamWorks, Card::None],
-            (System::Plus, Place::Aux) => &[Card::None],
+            (System::II | System::Plus, Place::Aux) => &[Card::None],
             (_, Place::Aux) => FIXED,
-            (System::Plus, Place::Slot(3)) => PLUS_SLOT3,
-            (System::Plus, Place::Slot(0)) => &[Card::LanguageCard, Card::Saturn, Card::None],
+            (System::II | System::Plus, Place::Slot(3)) => PLUS_SLOT3,
+            (System::II | System::Plus, Place::Slot(0)) => &[Card::LanguageCard, Card::Saturn, Card::None],
             (System::E | System::Enhanced, Place::Slot(0)) => FIXED,
             // 3번의 `Builtin` = 빈 슬롯 (80칸 화면은 보조 슬롯의 것). 카드도 꽂을 수 있다
             (System::E | System::Enhanced, Place::Slot(3)) => E_SLOT3,
-            (System::Plus | System::E | System::Enhanced, Place::Slot(_)) => CARDS,
+            (System::II | System::Plus | System::E | System::Enhanced, Place::Slot(_)) => CARDS,
             // 직렬 포트 1(프린터)과 마우스
             (System::C | System::CPlus, Place::Slot(1 | 4)) => PORT,
             (System::Gs, Place::Slot(1 | 2 | 4 | 5 | 6)) => PORT,
@@ -243,10 +243,10 @@ impl Slots {
     pub fn has_drive(&self, system: System, d: usize) -> bool {
         // 드라이브 3·4: 둘째 Disk II 카드의 것
         if d >= 2 {
-            return matches!(system, System::Plus | System::E | System::Enhanced) && d < 4 && self.count(Card::DiskII) == 2;
+            return matches!(system, System::II | System::Plus | System::E | System::Enhanced) && d < 4 && self.count(Card::DiskII) == 2;
         }
         let controller = match system {
-            System::Plus | System::E | System::Enhanced => self.has(Card::DiskII),
+            System::II | System::Plus | System::E | System::Enhanced => self.has(Card::DiskII),
             _ => self.card[6] != Card::None,
         };
         controller && self.drive[d & 1]

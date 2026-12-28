@@ -41,10 +41,14 @@ pub struct Config {
     pub system: System,
     pub monitor: Monitor,
     pub scanlines: bool,
+    /// 섀도 마스크
+    pub mask: bool,
     /// 1·2·4 배, 0 = 최대
     pub speed: u8,
     pub volume: u8,
     pub muted: bool,
+    /// 5.25 드라이브의 모터·딸깍 소리
+    pub drive_sound: bool,
     /// 다음에 켤 때 디스크를 다시 넣음
     pub remember: bool,
     pub protect: [bool; 4],
@@ -85,6 +89,8 @@ pub struct Config {
     pub apple_mouse: bool,
     /// 하드 디스크가 있어도 드라이브 1 의 디스크로 먼저 부팅
     pub floppy_first: bool,
+    /// 이 기종의 상태 저장: 끌 때 상태를 남기고 다음에 그 상태로 켠다
+    pub keep_state: bool,
     pub hotkeys: Hotkeys,
     /// 꽂힌 카드 (기종마다)
     pub slots: Slots,
@@ -96,15 +102,15 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { system: System::Plus, monitor: Monitor::Color, scanlines: false, speed: 1, volume: 70, muted: false, remember: true, protect: [false; 4], disk: [None; 4], hdd_protect: [false; 2], midi: a2_midi::rack::Setup::default(), soundfont: None, mt_rom: [None; 2], mix_vol: [100; 3], mix_mute: [false; 3], mix_pan: [0; 3], spk_fix: 0, player: [a2_midi::rack::GM_FM, 100], player_mt: [None; 2], player_cm64: false, hdd: [None; 2], gs: GsSetup::default(), d35_protect: [false; 2], d35: [None; 2], joystick: Joy::None, joy2: Joy::None, joy_keys: [crate::joy::DEFAULT_KEYS; 2], mouse_sens: 100, mouse_inv: [false; 2], usb_mouse: true, apple_mouse: true, floppy_first: true, hotkeys: Hotkeys::default(), slots: Slots::recommended(System::Plus), wifi_on: false, wifi: SavedNets::new() }
+        Self { system: System::Plus, monitor: Monitor::Color, scanlines: false, mask: false, speed: 1, volume: 70, muted: false, drive_sound: false, remember: true, protect: [false; 4], disk: [None; 4], hdd_protect: [false; 2], midi: a2_midi::rack::Setup::default(), soundfont: None, mt_rom: [None; 2], mix_vol: [100; 3], mix_mute: [false; 3], mix_pan: [0; 3], spk_fix: 0, player: [a2_midi::rack::GM_FM, 100], player_mt: [None; 2], player_cm64: false, hdd: [None; 2], gs: GsSetup::default(), d35_protect: [false; 2], d35: [None; 2], joystick: Joy::None, joy2: Joy::None, joy_keys: [crate::joy::DEFAULT_KEYS; 2], mouse_sens: 100, mouse_inv: [false; 2], usb_mouse: true, apple_mouse: true, floppy_first: true, keep_state: false, hotkeys: Hotkeys::default(), slots: Slots::recommended(System::Plus), wifi_on: false, wifi: SavedNets::new() }
     }
 }
 
 const SPEEDS: [u8; 4] = [1, 2, 4, 0];
 const MONITORS: [Monitor; 4] = [Monitor::Color, Monitor::Gray, Monitor::Green, Monitor::Amber];
 /// `Joystick`·`MouseUSB` 는 C 판과 같은 이름과 값
-const COMMON_KEYS: [&str; 45] = ["Machine", "Monitor", "Scanlines", "Speed", "Volume", "Mute", "RememberDisks", "Joystick", "MouseUSB", "AppleMouse", "FloppyFirst", "HotkeysR", "Joy2", "Joy1Keys", "Joy2Keys", "MouseSens", "MouseInvX", "MouseInvY", "MixVol", "MixMute", "MixPan", "SpkFix", "Player", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "NetWifiOn", "NetSSID", "NetPass", "NetSv0S", "NetSv0P", "NetSv1S", "NetSv1P", "NetSv2S", "NetSv2P", "NetSv3S", "NetSv3P", "NetSv4S", "NetSv4P", "NetSv5S", "NetSv5P", "NetSv6S", "NetSv6P", "NetSv7S", "NetSv7P"];
-const MACHINE_KEYS: [&str; 39] = ["WP1", "WP2", "Disk1", "Disk2", "HWP1", "HWP2", "HDD1", "HDD2", "WP35_1", "WP35_2", "Disk35_1", "Disk35_2", "Memory", "Rom", "Slot0", "Slot1", "Slot2", "Slot3", "Slot4", "Slot5", "Slot6", "Slot7", "Aux", "Drive1", "Drive2", "WP3", "WP4", "Disk3", "Disk4", "Midi1", "Midi2", "Midi3", "Midi4", "SoundFont", "MtRomCtl", "MtRomPcm", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64"];
+const COMMON_KEYS: [&str; 47] = ["Machine", "Monitor", "Scanlines", "Speed", "Volume", "Mute", "RememberDisks", "Joystick", "MouseUSB", "AppleMouse", "FloppyFirst", "HotkeysR", "Joy2", "Joy1Keys", "Joy2Keys", "MouseSens", "MouseInvX", "MouseInvY", "MixVol", "MixMute", "MixPan", "SpkFix", "Player", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "NetWifiOn", "NetSSID", "NetPass", "NetSv0S", "NetSv0P", "NetSv1S", "NetSv1P", "NetSv2S", "NetSv2P", "NetSv3S", "NetSv3P", "NetSv4S", "NetSv4P", "NetSv5S", "NetSv5P", "NetSv6S", "NetSv6P", "NetSv7S", "NetSv7P", "DriveSound", "ShadowMask"];
+const MACHINE_KEYS: [&str; 40] = ["WP1", "WP2", "Disk1", "Disk2", "HWP1", "HWP2", "HDD1", "HDD2", "WP35_1", "WP35_2", "Disk35_1", "Disk35_2", "Memory", "Rom", "Slot0", "Slot1", "Slot2", "Slot3", "Slot4", "Slot5", "Slot6", "Slot7", "Aux", "Drive1", "Drive2", "WP3", "WP4", "Disk3", "Disk4", "Midi1", "Midi2", "Midi3", "Midi4", "SoundFont", "MtRomCtl", "MtRomPcm", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "KeepState"];
 const SLOT_KEYS: usize = 14;
 
 /// `NetSv3P` → (3, 암호 줄)
@@ -190,6 +196,16 @@ fn stored(v: &str, new: &str, old: &str) -> Option<Name> {
     file_name(v, new).or_else(|| file_name(v, old))
 }
 
+/// 하드: 끝의 `\` 하나는 가상 하드(폴더)의 표시
+fn hard_name(v: &str) -> Option<Name> {
+    let (path, virt) = v.strip_suffix(['\\', '/']).map_or((v, false), |p| (p, true));
+    let mut n = stored(path, folders::HARD, folders::OLD_HARD)?;
+    if virt {
+        n.write_char('/').ok()?;
+    }
+    Some(n)
+}
+
 /// 파일에 쓸 때의 경로 (`/` → `\`)
 pub(crate) struct Back<'a>(pub &'a str);
 
@@ -228,6 +244,8 @@ impl Config {
                 "FloppyFirst" => self.floppy_first = on,
                 "HotkeysR" => self.hotkeys = Hotkeys::parse(v),
                 "NetWifiOn" => self.wifi_on = on,
+                "DriveSound" => self.drive_sound = on,
+                "ShadowMask" => self.mask = on,
                 "NetSSID" => ssid = Some(v),
                 "NetPass" => pass = Some(v),
                 _ if let Some((n, secret)) = saved_key(k) => saved.get_or_insert_with(SavedNets::new).set_field(n, secret, v),
@@ -260,8 +278,8 @@ impl Config {
                 "Midi4" => midi_line(&mut self.midi.dev[3], v),
                 "HWP1" => self.hdd_protect[0] = on,
                 "HWP2" => self.hdd_protect[1] = on,
-                "HDD1" => self.hdd[0] = stored(v, folders::HARD, folders::OLD_HARD),
-                "HDD2" => self.hdd[1] = stored(v, folders::HARD, folders::OLD_HARD),
+                "HDD1" => self.hdd[0] = hard_name(v),
+                "HDD2" => self.hdd[1] = hard_name(v),
                 "Memory" => self.gs.memory = GS_MEMORY.into_iter().find(|&m| u32::from(m) == number(v)).unwrap_or(self.gs.memory),
                 "Rom" => self.gs.rom3 = number(v) == 3,
                 "WP35_1" => self.d35_protect[0] = on,
@@ -272,6 +290,7 @@ impl Config {
                 "Aux" => self.slots.aux = Card::of_id(v).unwrap_or(self.slots.aux),
                 "Drive1" => self.slots.drive[0] = on,
                 "Drive2" => self.slots.drive[1] = on,
+                "KeepState" => self.keep_state = on,
                 _ => {
                     if let Some(n) = MACHINE_KEYS[SLOT_KEYS..SLOT_KEYS + 8].iter().position(|&s| s == k) {
                         self.slots.card[n] = Card::of_id(v).unwrap_or(self.slots.card[n]);
@@ -320,6 +339,7 @@ impl Config {
         let _ = self.hotkeys.write(&mut t);
         let _ = write!(t, "\r\n");
         let _ = write!(t, "NetWifiOn={}\r\n", u8::from(self.wifi_on));
+        let _ = write!(t, "DriveSound={}\r\nShadowMask={}\r\n", u8::from(self.drive_sound), u8::from(self.mask));
         if let Some(now) = self.wifi.get(0) {
             let _ = write!(t, "NetSSID={}\r\nNetPass={}\r\n", now.ssid(), now.pass());
         }
@@ -380,6 +400,7 @@ impl Config {
         for (d, &there) in self.slots.drive.iter().enumerate() {
             let _ = write!(t, "Drive{}={}\r\n", d + 1, u8::from(there));
         }
+        let _ = write!(t, "KeepState={}\r\n", u8::from(self.keep_state));
         t.keep(old, &MACHINE_KEYS);
         t.n
     }
@@ -437,7 +458,7 @@ mod tests {
     fn round_trip() {
         let hotkeys = Hotkeys::parse("5700");
         assert!(hotkeys != Hotkeys::default());
-        let c = Config { wifi_on: false, wifi: SavedNets::new(), gs: GsSetup::default(), system: System::Enhanced, monitor: Monitor::Amber, scanlines: true, speed: 0, volume: 30, muted: true, remember: true, protect: [false, true, false, true], disk: [Name::new("게임/모험 1.dsk"), None, None, Name::new("d4.po")], hdd_protect: [true, false], midi: a2_midi::rack::Setup { dev: [a2_midi::rack::Dev { sound: 4, vol: 85, pan: -30, mute: true, rx: 0x7FFF }, a2_midi::rack::Dev::new(3), a2_midi::rack::Dev::new(0), a2_midi::rack::Dev::new(1)] }, soundfont: Name::new("a b.sf2"), mt_rom: [Name::new("MT32_CONTROL.ROM"), Name::new("MT32_PCM.ROM")], mix_vol: [90, 55, 0], mix_mute: [false, true, false], mix_pan: [0, -40, 100], spk_fix: 2, player: [5, 80], player_mt: [Name::new("CM32L_CONTROL.ROM"), Name::new("CM32L_PCM.ROM")], player_cm64: true, hdd: [None, Name::new("big.hdv")], d35_protect: [false, true], d35: [Name::new("sys.po"), None], joystick: Joy::Pad, joy2: Joy::Pad2, joy_keys: [[0x11, 0x1F, 0x1E, 0x20, 0x39, 0x1C], crate::joy::DEFAULT_KEYS], mouse_sens: 175, mouse_inv: [true, false], usb_mouse: false, apple_mouse: false, floppy_first: false, hotkeys, slots: Slots { card: [Card::Builtin, Card::Printer, Card::SuperSerial, Card::Builtin, Card::Mockingboard, Card::Z80, Card::DiskII, Card::None], aux: Card::RamWorks, drive: [true, false] } };
+        let c = Config { wifi_on: false, drive_sound: true, mask: true, wifi: SavedNets::new(), gs: GsSetup::default(), system: System::Enhanced, monitor: Monitor::Amber, scanlines: true, speed: 0, volume: 30, muted: true, remember: true, protect: [false, true, false, true], disk: [Name::new("게임/모험 1.dsk"), None, None, Name::new("d4.po")], hdd_protect: [true, false], midi: a2_midi::rack::Setup { dev: [a2_midi::rack::Dev { sound: 4, vol: 85, pan: -30, mute: true, rx: 0x7FFF }, a2_midi::rack::Dev::new(3), a2_midi::rack::Dev::new(0), a2_midi::rack::Dev::new(1)] }, soundfont: Name::new("a b.sf2"), mt_rom: [Name::new("MT32_CONTROL.ROM"), Name::new("MT32_PCM.ROM")], mix_vol: [90, 55, 0], mix_mute: [false, true, false], mix_pan: [0, -40, 100], spk_fix: 2, player: [5, 80], player_mt: [Name::new("CM32L_CONTROL.ROM"), Name::new("CM32L_PCM.ROM")], player_cm64: true, hdd: [None, Name::new("big.hdv")], d35_protect: [false, true], d35: [Name::new("sys.po"), None], joystick: Joy::Pad, joy2: Joy::Pad2, joy_keys: [[0x11, 0x1F, 0x1E, 0x20, 0x39, 0x1C], crate::joy::DEFAULT_KEYS], mouse_sens: 175, mouse_inv: [true, false], usb_mouse: false, apple_mouse: false, floppy_first: false, keep_state: true, hotkeys, slots: Slots { card: [Card::Builtin, Card::Printer, Card::SuperSerial, Card::Builtin, Card::Mockingboard, Card::Z80, Card::DiskII, Card::None], aux: Card::RamWorks, drive: [true, false] } };
         let (mut a, mut b) = ([0; MAX], [0; MAX]);
         let (na, nb) = (c.write_common(b"", &mut a), c.write_machine(b"", &mut b));
         let mut got = Config::default();
@@ -471,6 +492,7 @@ mod tests {
     fn disk_paths_only_from_disks_folder() {
         assert_eq!(file_name("0:\\DISKS\\a.dsk", "DISKS"), Name::new("a.dsk"));
         assert_eq!(file_name("DISKS/a.dsk", "DISKS"), Name::new("a.dsk"));
+        assert_eq!(hard_name("0:\\Storage Device\\HARDDISK\\TEST\\"), Name::new("TEST/"));
         assert_eq!(file_name("0:\\GAMES\\a.dsk", "DISKS"), None);
         // 하위 폴더는 되고(2026-12-27 부터), 폴더 밖으로 나가는 것은 안 됨
         assert_eq!(file_name("0:\\DISKS\\sub\\a.dsk", "DISKS"), Name::new("sub/a.dsk"));

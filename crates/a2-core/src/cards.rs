@@ -358,7 +358,7 @@ impl Cards {
     /// 상태 파일에 들어가는 크기 (꽂힌 카드만)
     pub fn state_size(slots: &Slots) -> usize {
         let on = |c: Card, n: usize| if slots.has(c) { n } else { 0 };
-        on(Card::Saturn, 1 + (SATURN_BANKS - 1) * 0x4000) + on(Card::RamWorks, 1 + (RW_BANKS - 1) * 0x10000) + slots.count(Card::Mockingboard) * Mockingboard::STATE + on(Card::Videx, Videx::STATE) + on(Card::Mouse, Mouse::STATE) + on(Card::SuperSerial, 2) + on(Card::Z80, 1 + Z80::STATE)
+        on(Card::Saturn, 1 + (SATURN_BANKS - 1) * 0x4000) + on(Card::RamWorks, 1 + (RW_BANKS - 1) * 0x10000) + slots.count(Card::Mockingboard) * Mockingboard::STATE + on(Card::Videx, Videx::STATE) + on(Card::Mouse, Mouse::STATE) + on(Card::SuperSerial, 2) + on(Card::Z80, 1 + Z80::STATE) + on(Card::Midi, Midi::STATE)
     }
 
     pub fn write_state(&self, slots: &Slots, w: &mut Writer<'_>) {
@@ -385,6 +385,10 @@ impl Cards {
         }
         if slots.has(Card::Videx) {
             self.vx.write_state(w);
+        }
+        // 뒤에 더한 칸 (옛 상태 파일에는 없다)
+        if slots.has(Card::Midi) {
+            self.midi.write_state(w);
         }
     }
 
@@ -414,11 +418,14 @@ impl Cards {
         if slots.has(Card::Videx) {
             self.vx.read_state(r);
         }
+        if slots.has(Card::Midi) && r.data.len() >= Midi::STATE {
+            self.midi.read_state(r);
+        }
     }
 }
 
 /// 가장 큰 카드 상태 (Saturn 과 RamWorks 는 함께 꽂히지 않는다)
-pub(crate) const STATE_MAX: usize = 1 + (RW_BANKS - 1) * 0x10000 + 2 * Mockingboard::STATE + Mouse::STATE + 2 + 1 + Z80::STATE + Videx::STATE;
+pub(crate) const STATE_MAX: usize = 1 + (RW_BANKS - 1) * 0x10000 + 2 * Mockingboard::STATE + Mouse::STATE + 2 + 1 + Z80::STATE + Videx::STATE + Midi::STATE;
 
 // ───────── 펌웨어 ─────────
 

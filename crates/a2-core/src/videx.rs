@@ -107,6 +107,29 @@ impl Videx {
         usize::from(self.reg[hi]) << 8 | usize::from(self.reg[hi + 1])
     }
 
+    /// 80칸 화면의 글 ([`crate::video::text`] 와 같은 꼴)
+    pub fn text(&self, out: &mut [u8]) -> usize {
+        let start = self.word(12);
+        let mut n = 0;
+        for row in 0..24 {
+            let mut line = [b' '; 80];
+            for (col, ch) in line.iter_mut().enumerate() {
+                let c = self.vram[(start + row * 80 + col) & 0x7FF] & 0x7F;
+                if (0x20..0x7F).contains(&c) {
+                    *ch = c;
+                }
+            }
+            let end = line.iter().rposition(|&c| c != b' ').map_or(0, |e| e + 1);
+            for &b in line[..end].iter().chain(b"\r\n") {
+                if let Some(o) = out.get_mut(n) {
+                    *o = b;
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
     /// 표시 줄 `y`(0~191). 글자는 7×9 점인데 화면이 192 줄이라 8째·9째 줄을 겹쳐 24줄 × 8 로 그린다
     pub fn line(&self, y: usize, blink: bool, o: &mut [u8]) {
         let (row, cy) = (y / 8, y % 8);

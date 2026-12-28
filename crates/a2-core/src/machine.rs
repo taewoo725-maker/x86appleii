@@ -56,6 +56,8 @@ pub enum System {
     LaserEx,
     /// Laser 128EX/2 (3.6 MHz, 시계, 3.5 컨트롤러)
     LaserEx2,
+    /// 원조 Apple ][ (Integer BASIC). 하드웨어는 ][+ 와 같고 ROM 만 다르다
+    II,
 }
 
 impl System {
@@ -66,7 +68,7 @@ impl System {
 
     /// 카세트 단자가 있는 기종 (][+ 와 //e)
     pub fn has_tape(self) -> bool {
-        matches!(self, Self::Plus | Self::E | Self::Enhanced)
+        matches!(self, Self::II | Self::Plus | Self::E | Self::Enhanced)
     }
 
     pub fn is_laser(self) -> bool {
@@ -79,7 +81,7 @@ impl System {
     }
 
     pub fn is_e(self) -> bool {
-        self != Self::Plus
+        !matches!(self, Self::II | Self::Plus)
     }
 
     fn cpu(self) -> Model {
@@ -212,6 +214,11 @@ impl Hw {
                 6 => self.mode.col80 = on,
                 _ => self.mode.altchar = on,
             }
+            return 0;
+        }
+        // $C010~$C01F 는 어디에 써도 키 스트로브를 지운다 (상태 읽기와 다름)
+        if write {
+            self.kbd &= 0x7F;
             return 0;
         }
         let k = self.kbd & 0x7F;
@@ -1048,6 +1055,11 @@ impl Machine {
         self.unit(drive).save(drive & 1, out)
     }
 
+    /// `.woz` 처럼 원래 파일에 덧써야 하는 디스크면 그 파일 길이
+    pub fn disk_patch_len(&self, drive: usize) -> Option<usize> {
+        self.unit(drive).patch_len(drive & 1)
+    }
+
     /// 저장이 끝났다고 표시
     pub fn disk_saved(&mut self, drive: usize) {
         self.unit_mut(drive).d[drive & 1].dirty = false;
@@ -1134,6 +1146,11 @@ impl Machine {
     /// 방금 읽거나 쓴 하드 디스크 (비트 0 = 1번)
     pub fn hdd_active(&self) -> u8 {
         (0..hdd::UNITS).filter(|&u| self.hw.hdd.units[u].is_some() && self.hw.cycles < self.hw.hdd.busy_until[u]).fold(0, |b, u| b | 1 << u)
+    }
+
+    /// 5.25 드라이브의 머리가 움직인 횟수
+    pub fn disk_steps(&self) -> u32 {
+        self.hw.disk.steps.wrapping_add(self.hw.disk_b.steps)
     }
 
     pub fn disk_active(&self) -> u8 {
@@ -1598,6 +1615,12 @@ impl Machine {
         h.tape.rebase(h.cycles);
         h.frame_start = if h.system == System::CPlus || h.system.is_laser() { h.cycles } else { c.cycles };
         self.speaker_at_start = h.speaker;
+        self.repaint();
+    }
+
+    /// 지금 메모리로 화면 전체를 다시 그림
+    fn repaint(&mut self) {
+        let h = &mut self.hw;
         let videx = h.videx_shown();
         let source = video::Source { ram: &h.ram, aux: &h.aux, charrom: &self.charrom, vidrom: &self.vidrom };
         for line in 0..HEIGHT {
@@ -1608,6 +1631,64 @@ impl Machine {
                 video::line(&source, h.mode, line, out);
             }
         }
+    }
+
+    /// 디버거가 읽는 바이트. 읽으면 무언가 바뀌는 I/O 와 카드 ROM 자리는 `None`
+    pub fn debug_read(&mut self, a: u16) -> Option<u8> {
+        let h = &mut self.hw;
+        let at = usize::from(a.wrapping_sub(0xC000));
+        match a {
+            0xC000..0xC100 => None,
+            // 본체 ROM 이 보이는 때만
+            0xC100..0xD000 if h.system.is_iic() => (!h.mig_window(a)).then(|| if h.iic.sw.romsw && h.iic.rom32 { h.iic.rom2[at] } else { h.cxrom[at] }),
+            0xC100..0xD000 => {
+                let own = h.system.is_e() && !h.system.is_laser() && (h.intcxrom || a >> 8 == 0xC3 && !h.slotc3rom || a >= 0xC800 && h.intc8rom);
+                own.then(|| h.cxrom[at])
+            }
+            _ => {
+                let cycles = h.cycles;
+                let v = Bus::read(h, a);
+                h.cycles = cycles;
+                Some(v)
+            }
+        }
+    }
+
+    fn debug_one(&mut self, io: &mut dyn BlockIo) {
+        if self.hw.system.is_iic() || self.hw.system.is_laser() {
+            self.cpu.irq = self.hw.iic.irq;
+            self.cpu.step(&mut self.hw);
+            if self.hw.disk.pending() {
+                self.hw.port_run(io);
+            }
+        } else {
+            if self.hw.cards_live() {
+                self.cpu.irq = self.hw.cards_irq();
+            }
+            let trap = !self.hw.real_disk_rom && self.hw.disk.d.iter().any(|d| d.loaded);
+            if !(trap && bootrom::hook(&mut self.cpu, &mut self.hw)) {
+                self.cpu.step(&mut self.hw);
+            }
+        }
+        if self.hw.hdd.pending {
+            self.hw.hdd_run(io);
+        }
+    }
+
+    /// 디버거: 명령 하나
+    pub fn debug_step(&mut self, io: &mut dyn BlockIo) {
+        self.debug_one(io);
+        self.repaint();
+    }
+
+    /// 디버거: `to` 에 올 때까지 (`most` 명령까지). 닿았으면 `true`
+    pub fn debug_run_to(&mut self, to: u16, most: u32, io: &mut dyn BlockIo) -> bool {
+        let there = (0..most).any(|_| {
+            self.debug_one(io);
+            self.cpu.pc == to
+        });
+        self.repaint();
+        there
     }
 
     /// 본 메모리에 바로 쓰기 (시험용)
@@ -1637,6 +1718,15 @@ impl Machine {
     /// 보조 메모리 읽기 (시험용)
     pub fn peek_aux(&self, at: u16) -> u8 {
         self.hw.aux.get(usize::from(at)).copied().unwrap_or(0)
+    }
+
+    /// 지금 글자 화면의 글. 그림만 있는 화면이면 0
+    pub fn screen_text(&self, out: &mut [u8]) -> usize {
+        let h = &self.hw;
+        if h.videx_shown() {
+            return h.cards.vx.text(out);
+        }
+        video::text(&video::Source { ram: &h.ram, aux: &h.aux, charrom: &self.charrom, vidrom: &self.vidrom }, h.mode, out)
     }
 
     /// 텍스트 화면 1쪽의 글자 (시험용)

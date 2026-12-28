@@ -3,31 +3,16 @@
 //! 움직임 시간을 옮기고 그림은 Apple II 로 그렸다. 여기는 상태·키·그림만, 실제로 넣고 빼는 일은 앱이 한다.
 
 use super::diskanim::DiskAnim;
-use super::{ACC, Act, CHIP, Draw, FAINT, HARDS, LED, LINE, MUTED, ON_ACC, PANEL, Rect, SHADOW, STRIPES, Scale, TEXT};
+use super::{ACC, Act, CHIP, Draw, FAINT, HARDS, VHDS, MUTED, ON_ACC, Rect, Scale, TEXT};
 use crate::disklist::Name;
 use crate::gfx::Canvas;
 use crate::keys::{self, Key};
 use crate::uifont::{Face, Fonts};
+use a2_midiwin::hardwin::{self, HardWin};
+use a2_midiwin::overlay::Canvas as WinCanvas;
 
 /// 최근 파일 줄 수
 pub const RECENT: usize = 8;
-/// 하드가 들어가는 움직임: 날아감 · 꽂힘(호박색 테두리) · 원판이 돌며 읽음
-const FLY: u64 = 420;
-const CLICK: u64 = 130;
-const READ: u64 = 560;
-/// 꺼냄: 열쇠가 눌림 · 거꾸로 날아 나감
-const PUSH: u64 = 140;
-const OUT: u64 = 640;
-
-const AMBER: u32 = 0xFF_B0_30;
-const CASE: u32 = 0xD6_CB_B0;
-const CASE_HI: u32 = 0xEA_E2_CC;
-const SLOT: u32 = 0x03_03_05;
-const DRIVE: u32 = 0x4A_50_66;
-const DRIVE_HI: u32 = 0x5C_63_7C;
-const LED_DARK: u32 = 0x4A_1C_1A;
-const PAPER: u32 = 0xF4_F1_E6;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Disk,
@@ -51,15 +36,6 @@ pub enum Ev {
     Run(bool),
 }
 
-#[derive(Clone, Copy)]
-struct Fly {
-    unit: usize,
-    load: bool,
-    name: Name,
-    start: Option<u64>,
-    t: u64,
-}
-
 pub struct MediaWin {
     kind: Option<Kind>,
     sel: usize,
@@ -67,11 +43,13 @@ pub struct MediaWin {
     recent: [Option<Name>; RECENT],
     /// 최근 파일 풀다운의 고른 줄
     dd: Option<usize>,
-    /// 하드 디스크가 들어가거나 나오는 움직임
-    fly: Option<Fly>,
     note: &'static str,
     /// 단축키로 열었으면 그 키: 연 뒤 바로 다시 누르면 닫힘
     opener: Option<u8>,
+    /// 하드 창 (X86MSX 것)
+    hw: Option<HardWin>,
+    /// 움직임이 끝나 앱이 할 일
+    pending: Option<Ev>,
 }
 
 impl Default for MediaWin {
@@ -80,14 +58,46 @@ impl Default for MediaWin {
     }
 }
 
-fn ease(t: u64, len: u64) -> usize {
-    let f = (t * 1000 / len).min(1000);
-    (f * f * (3000 - 2 * f) / 1_000_000) as usize
+/// 가상 하드의 이름은 `/` 로 끝난다
+fn is_virtual(n: &Name) -> bool {
+    n.as_str().ends_with('/')
+}
+
+/// 하드 창에 보일 상태: 0·1 = 이미지 하드, 2·3 = 가상 하드
+fn hard_state(units: &Units) -> hardwin::State {
+    let mut st = hardwin::State { write_ok: true, ..Default::default() };
+    for (i, name) in units.names.iter().enumerate() {
+        let Some(name) = name else { continue };
+        let virt = is_virtual(name);
+        let u = &mut st.unit[if virt { hardwin::IMG_N + i } else { i }];
+        u.present = true;
+        u.name.push(name.as_str().trim_end_matches('/'));
+        u.path.push(if virt { crate::folders::VIRT } else { crate::folders::hard() }).push("/").push(name.as_str().trim_end_matches('/'));
+        if virt {
+            (st.vhd_any, u.mib) = (true, 32);
+        } else {
+            st.img_on = true;
+        }
+    }
+    st
+}
+
+fn hard_event(e: hardwin::Event) -> Ev {
+    use hardwin::Event as H;
+    match e {
+        H::None => Ev::None,
+        H::Close => Ev::Close,
+        H::Insert(n) => Ev::Act(Act::Browse(HARDS[usize::from(n & 1)])),
+        H::Vhd(n) => Ev::Act(Act::Browse(VHDS[usize::from(n & 1)])),
+        H::Eject(n) | H::VhdOff(n) => Ev::Act(Act::EjectHard(n & 1)),
+        H::Run => Ev::Run(false),
+        H::RunDisk => Ev::Run(true),
+    }
 }
 
 impl MediaWin {
     pub const fn new() -> Self {
-        Self { kind: None, sel: 0, units: Units { names: [None; 2], protect: [false; 2] }, recent: [None; RECENT], dd: None, fly: None, note: "", opener: None }
+        Self { kind: None, sel: 0, units: Units { names: [None; 2], protect: [false; 2] }, recent: [None; RECENT], dd: None, note: "", opener: None, hw: None, pending: None }
     }
 
     pub fn is_open(&self) -> bool {
@@ -103,11 +113,27 @@ impl MediaWin {
     }
 
     pub fn open(&mut self, kind: Kind, sel: usize, units: Units) {
-        *self = Self { kind: Some(kind), sel: sel.min(1), units, ..Self::new() };
+        let sel = sel.min(1);
+        *self = Self { kind: Some(kind), sel, units, ..Self::new() };
+        if kind == Kind::Hard {
+            let st = hard_state(&units);
+            let mut hw = HardWin::new(&st);
+            // 메뉴에서 고른 번호의 칸으로
+            let tab = usize::from(st.vhd_any);
+            hw.focus((tab * hardwin::IMG_N + sel) as u8, false);
+            self.hw = Some(hw);
+        }
     }
 
     pub fn close(&mut self) {
-        (self.kind, self.dd, self.fly) = (None, None, None);
+        (self.kind, self.dd, self.hw, self.pending) = (None, None, None, None);
+    }
+
+    /// 선택창이 위에 떠 있으면 하드 창은 왼쪽 위로 비껴 그린다
+    pub fn set_behind(&mut self, behind: bool) {
+        if let Some(hw) = self.hw.as_mut() {
+            hw.behind = behind;
+        }
     }
 
     /// 창을 연 단축키
@@ -120,42 +146,86 @@ impl MediaWin {
         self.recent = recent;
     }
 
-    /// 지금 든 것. 하드 창은 달라진 칸의 움직임을 시작한다 (플로피 움직임은 [`DiskAnim`])
+    /// 지금 든 것. 하드 창은 새로 든 칸의 움직임을 시작한다 (플로피 움직임은 [`DiskAnim`])
     pub fn sync(&mut self, units: Units) -> bool {
         let old = core::mem::replace(&mut self.units, units);
-        if self.kind == Some(Kind::Hard) {
+        let changed = old.names != units.names || old.protect != units.protect;
+        if let Some(hw) = self.hw.as_mut().filter(|_| changed) {
+            hw.update(&hard_state(&units));
             for i in 0..2 {
-                let (was, now) = (old.names[i], units.names[i]);
-                if was != now
-                    && let Some(name) = now.or(was)
+                if old.names[i] != units.names[i]
+                    && let Some(name) = units.names[i]
                 {
-                    self.fly = Some(Fly { unit: i, load: now.is_some(), name, start: None, t: 0 });
+                    hw.focus((if is_virtual(&name) { hardwin::IMG_N + i } else { i }) as u8, true);
                 }
             }
         }
-        old.names != units.names || old.protect != units.protect
+        changed
     }
 
     /// 화면마다. 다시 그려야 하면 `true`
     pub fn step(&mut self, now_ms: u64) -> bool {
-        let Some(mut a) = self.fly else { return false };
-        a.t = now_ms.saturating_sub(*a.start.get_or_insert(now_ms));
-        self.fly = (a.t < if a.load { FLY + CLICK + READ } else { PUSH + OUT }).then_some(a);
-        true
+        let Some(hw) = self.hw.as_mut() else { return false };
+        let (redraw, e) = hw.step(now_ms);
+        if e != hardwin::Event::None {
+            self.pending = Some(hard_event(e));
+        }
+        redraw
+    }
+
+    pub fn has_pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// 움직임이 끝나 생긴 일 (꺼내기·마운트 풀기)
+    pub fn take_pending(&mut self) -> Option<Ev> {
+        self.pending.take()
     }
 
     fn recent_count(&self) -> usize {
         self.recent.iter().take_while(|r| r.is_some()).count()
     }
 
-    fn code(&self) -> u8 {
-        match self.kind {
-            Some(Kind::Hard) => HARDS[self.sel],
-            _ => self.sel as u8,
-        }
+    pub fn key(&mut self, k: Key) -> Ev {
+        self.key_with(k, false)
     }
 
-    pub fn key(&mut self, k: Key) -> Ev {
+    /// 하드 창의 키: F1 최근 파일·F3 쓰기 보호는 우리 것, 나머지는 X86MSX 창이 받는다
+    fn hard_key(&mut self, k: Key, shift: bool) -> Ev {
+        let Some(hw) = self.hw.as_mut() else { return Ev::None };
+        self.sel = hw.cur() % 2;
+        let code = match k {
+            Key::Ascii(0x1B) | Key::Fn(keys::F10) => return Ev::Close,
+            Key::Fn(keys::F1) => {
+                if self.recent_count() > 0 {
+                    self.dd = Some(0);
+                } else if let Some(hw) = self.hw.as_mut() {
+                    hw.note = "최근 파일이 없습니다";
+                }
+                return Ev::None;
+            }
+            Key::Fn(keys::F3) => return Ev::Act(Act::ProtectHard(self.sel as u8)),
+            Key::Fn(keys::F2) => 0x3C,
+            Key::Fn(keys::F4) => 0x3E,
+            Key::Fn(keys::F5) => 0x3F,
+            Key::Ascii(b'\r') => 0x1C,
+            Key::Ascii(0x0B) => 0x48,
+            Key::Ascii(0x0A) => 0x50,
+            Key::Ascii(0x08) => 0x4B,
+            Key::Ascii(0x15) => 0x4D,
+            Key::Ascii(b'i' | b'I') => 0x17,
+            _ => return Ev::None,
+        };
+        let e = hw.key_with(code, shift);
+        self.sel = hw.cur() % 2;
+        hard_event(e)
+    }
+
+    fn code(&self) -> u8 {
+        self.sel as u8
+    }
+
+    pub fn key_with(&mut self, k: Key, shift: bool) -> Ev {
         let Some(kind) = self.kind else { return Ev::None };
         const UP: u8 = 0x0B;
         const DOWN: u8 = 0x0A;
@@ -181,8 +251,10 @@ impl MediaWin {
             }
             return Ev::None;
         }
+        if kind == Kind::Hard {
+            return self.hard_key(k, shift);
+        }
         let there = self.units.names[self.sel].is_some();
-        let hard = kind == Kind::Hard;
         match k {
             Key::Ascii(ESC) | Key::Fn(keys::F10) => return Ev::Close,
             Key::Ascii(LEFT | UP) => self.sel = 0,
@@ -195,30 +267,30 @@ impl MediaWin {
                     self.note = "최근 파일이 없습니다";
                 }
             }
-            Key::Fn(keys::F2) if hard => return Ev::Act(Act::ProtectHard(self.sel as u8)),
             Key::Fn(keys::F2) => return Ev::Act(Act::Protect(self.sel as u8)),
-            Key::Fn(keys::F3) if !hard && there => return Ev::Act(Act::NextDisk(self.sel as u8)),
-            Key::Fn(keys::F4) if there && hard => return Ev::Act(Act::EjectHard(self.sel as u8)),
+            Key::Fn(keys::F3) if there => return Ev::Act(Act::NextDisk(self.sel as u8)),
             Key::Fn(keys::F4) if there => return Ev::Act(Act::Eject(self.sel as u8)),
-            Key::Fn(keys::F5) => return Ev::Run(!hard),
+            Key::Fn(keys::F5) => return Ev::Run(true),
             _ => {}
         }
         Ev::None
     }
 
     fn chips(&self) -> &'static [(&'static str, &'static str)] {
-        match self.kind {
-            Some(Kind::Hard) => &[("Enter", "하드 넣기"), ("F1", "최근 파일"), ("F2", "쓰기 보호"), ("F4", "꺼내기"), ("F5", "리셋하고 실행"), ("Esc", "닫기")],
-            _ => &[("Enter", "디스크 넣기"), ("F1", "최근 파일"), ("F2", "쓰기 보호"), ("F3", "다음 디스크"), ("F4", "꺼내기"), ("F5", "리셋하고 실행"), ("Esc", "닫기")],
-        }
+        &[("Enter", "디스크 넣기"), ("F1", "최근 파일"), ("F2", "쓰기 보호"), ("F3", "다음 디스크"), ("F4", "꺼내기"), ("F5", "리셋하고 실행"), ("Esc", "닫기")]
     }
 
     /// 그리고 창의 자리 (x, y, 폭, 높이)를 돌려준다. `anim` 이 도는 중이면 플로피 창은 그 움직임을 그린다
-    pub fn draw(&self, c: &mut Canvas<'_>, f: &Fonts<'_>, anim: &DiskAnim) -> (usize, usize, usize, usize) {
+    pub fn draw(&mut self, c: &mut Canvas<'_>, f: &Fonts<'_>, anim: &DiskAnim) -> (usize, usize, usize, usize) {
         let area = match self.kind {
             Some(Kind::Disk) if anim.active() => return anim.draw(c, f),
             Some(Kind::Disk) => DiskAnim::idle(self.sel, self.units.names, self.units.protect).scene(c, f, Some((self.chips(), self.note))),
-            Some(Kind::Hard) => self.draw_hard(c, f),
+            Some(Kind::Hard) => {
+                let Some(hw) = self.hw.as_mut() else { return (0, 0, 0, 0) };
+                let (w, h) = (c.w as u32, c.h as u32);
+                let r = hw.draw(&mut WinCanvas { buf: &mut c.px[..], w, h, bgr: true });
+                (r.0 as usize, r.1 as usize, r.2 as usize, r.3 as usize)
+            }
             None => return (0, 0, 0, 0),
         };
         if let Some(d) = self.dd {
@@ -243,79 +315,6 @@ impl MediaWin {
             g.text(Face::Regular, r.x + g.p(14), ry, rh, s, 12, if i == d { ON_ACC } else { TEXT }, r.w - g.p(28));
         }
     }
-
-    fn draw_hard(&self, c: &mut Canvas<'_>, f: &Fonts<'_>) -> (usize, usize, usize, usize) {
-        let k = Scale::of(c.w, c.h);
-        let mut g = Draw { c, f, k };
-        let (w, h) = (g.p(800), g.p(430));
-        let r = g.center(w, h);
-        g.card(r, 16, PANEL);
-        let line = g.line();
-        g.text(Face::Bold, r.x + g.p(22), r.y + g.p(12), g.p(30), "하드 디스크", 17, ACC, w - g.p(44));
-        g.c.rect(r.x + g.p(16), r.y + g.p(48), w - g.p(32), line, LINE);
-
-        let (uw, uh, uy) = (g.p(340), g.p(190), r.y + g.p(172));
-        for i in 0..2 {
-            let ux = r.x + g.p(40) + i * (uw + g.p(40));
-            let fly = self.fly.filter(|a| a.unit == i);
-            // 날아오는 동안에는 빈 자리, 나가는 동안에도 빈 자리
-            let inside = match fly {
-                Some(a) if a.load => (a.t >= FLY).then_some(a.name),
-                Some(_) => None,
-                None => self.units.names[i],
-            };
-            let flash = fly.is_some_and(|a| a.load && (FLY..FLY + CLICK).contains(&a.t));
-            let reading = fly.filter(|a| a.load && a.t >= FLY + CLICK).map(|a| a.t);
-            let sel = i == self.sel;
-            let rad = g.p(12);
-            g.c.rrect(ux + g.p(3), uy + g.p(7), uw, uh, rad, SHADOW);
-            g.c.boxed(ux, uy, uw, uh, rad, if flash || sel { g.p(3).max(2) } else { line }, if flash { AMBER } else if sel { ACC } else { CASE_HI }, CASE);
-            // 꽂는 자리
-            let (sx, sy, sw, sh) = (ux + g.p(20), uy + g.p(18), uw - g.p(40), g.p(104));
-            g.c.rrect(sx, sy, sw, sh, g.p(8), SLOT);
-            if let Some(name) = inside {
-                g.platter((sx + g.p(6), sy + g.p(6), sw - g.p(12), sh - g.p(12)), &name, reading);
-            }
-            // 여섯 색 줄, 이름, 불
-            let by = uy + uh - g.p(52);
-            for (j, &col) in STRIPES.iter().enumerate() {
-                g.c.rect(ux + g.p(22), by + g.p(6) + j * g.p(3), g.p(14), g.p(3), col);
-            }
-            g.text(Face::Bold, ux + g.p(44), by + g.p(2), g.p(24), if i == 0 { "하드 디스크 1" } else { "하드 디스크 2" }, 13, SLOT, g.p(140));
-            let led = if reading.is_some_and(|t| t / 90 % 2 == 0) || flash { AMBER } else if inside.is_some() { LED } else { LED_DARK };
-            g.c.rrect(ux + uw - g.p(32), by + g.p(9), g.p(10), g.p(10), g.p(5), led);
-            let state = match (inside, self.units.protect[i]) {
-                (None, _) => "비어 있음",
-                (Some(_), true) => "마운트됨 · 쓰기 보호",
-                (Some(_), false) => "마운트됨",
-            };
-            let tw = g.width(Face::Semi, state, 11);
-            g.text(Face::Semi, ux + uw - g.p(40) - tw, by + g.p(2), g.p(24), state, 11, SLOT, tw + g.p(2));
-        }
-
-        // 날아가는 하드: 위 가운데에서 꽂는 자리까지 휘어 간다 (나올 때는 거꾸로)
-        if let Some(a) = self.fly {
-            let at = match a.load {
-                true if a.t < FLY => Some(ease(a.t, FLY)),
-                false if a.t >= PUSH => Some(1000 - ease(a.t - PUSH, OUT)),
-                _ => None,
-            };
-            if let Some(at) = at {
-                let (pw, ph) = (g.p(288), g.p(92));
-                let to = (r.x + g.p(66) + a.unit * (uw + g.p(40)), uy + g.p(24));
-                let from = (r.x + w / 2 - pw / 2, r.y + g.p(56));
-                let x = (from.0 * (1000 - at) + to.0 * at) / 1000;
-                let lift = g.p(46) * (4 * at * (1000 - at) / 1000) / 1000;
-                let y = ((from.1 * (1000 - at) + to.1 * at) / 1000).saturating_sub(lift);
-                g.platter((x, y, pw, ph), &a.name, None);
-            }
-        }
-        if !self.note.is_empty() {
-            g.text(Face::Regular, r.x + g.p(22), r.y + h - g.p(66), g.p(22), self.note, 12, ACC, w - g.p(44));
-        }
-        g.chips((r.x + g.p(22), r.y + h - g.p(36), w - g.p(44)), self.chips());
-        (r.x, r.y, w, h)
-    }
 }
 
 impl Draw<'_, '_, '_> {
@@ -333,30 +332,6 @@ impl Draw<'_, '_, '_> {
             self.text(Face::Regular, at + kw + self.p(5), y, self.p(24), what, 11, FAINT, tw + self.p(2));
             at += kw + tw + self.p(16);
         }
-    }
-
-    /// 하드 한 개: 원판이 든 통과 이름표. `spin` = 읽는 중이면 지난 시간
-    fn platter(&mut self, (x, y, w, h): (usize, usize, usize, usize), name: &Name, spin: Option<u64>) {
-        let line = self.line();
-        self.c.rrect(x, y, w, h, self.p(6), DRIVE);
-        self.c.rect(x + self.p(5), y + line, w - self.p(10), line, DRIVE_HI);
-        let d = h - self.p(16);
-        let (cx, cy) = (x + self.p(8) + d / 2, y + h / 2);
-        self.c.rrect(cx - d / 2, cy - d / 2, d, d, d / 2, 0xC9_CF_DC);
-        self.c.rrect(cx - d / 8, cy - d / 8, d / 4, d / 4, d / 8, DRIVE);
-        if let Some(t) = spin {
-            // 도는 점
-            const RING: [(i32, i32); 8] = [(0, -1000), (707, -707), (1000, 0), (707, 707), (0, 1000), (-707, 707), (-1000, 0), (-707, -707)];
-            let (ux, uy) = RING[(t / 45 % 8) as usize];
-            let at = |c: usize, u: i32| (c as i32 + u * (d as i32 * 3 / 8) / 1000).max(0) as usize;
-            let dot = self.p(7);
-            self.c.rrect(at(cx, ux).saturating_sub(dot / 2), at(cy, uy).saturating_sub(dot / 2), dot, dot, dot / 2, AMBER);
-        }
-        let (lx, lw) = (x + d + self.p(18), w.saturating_sub(d + self.p(28)));
-        self.c.rrect(lx, y + h / 2 - self.p(16), lw, self.p(32), self.p(4), PAPER);
-        let s = name.leaf();
-        let s = s.rsplit_once('.').map_or(s, |v| v.0);
-        self.text(Face::Bold, lx + self.p(8), y + h / 2 - self.p(16), self.p(32), s, 12, ON_ACC, lw.saturating_sub(self.p(14)));
     }
 }
 
@@ -389,7 +364,18 @@ mod tests {
         w.open(Kind::Hard, 1, units(Some("a.hdv"), None));
         assert_eq!(w.key(Key::Ascii(b'\r')), Ev::Act(Act::Browse(HARDS[1])));
         assert_eq!(w.key(Key::Fn(keys::F5)), Ev::Run(false));
+        assert_eq!(w.key_with(Key::Fn(keys::F5), true), Ev::Run(true));
+        assert_eq!(w.key(Key::Fn(keys::F3)), Ev::Act(Act::ProtectHard(1)));
+        assert_eq!(w.key(Key::Fn(keys::F2)), Ev::None);
+        assert_eq!(w.key(Key::Ascii(b'\r')), Ev::None, "이미지 하드가 있으면 가상 하드는 못 쓴다");
         assert_eq!(w.key(Key::Ascii(0x1B)), Ev::Close);
+        w.open(Kind::Hard, 0, units(Some("TEST/"), None));
+        assert_eq!(w.key(Key::Ascii(b'\r')), Ev::Act(Act::Browse(VHDS[0])), "가상 하드 탭으로 열린다");
+        // 마운트 풀기는 튀어나오는 움직임이 끝난 뒤에
+        assert_eq!(w.key(Key::Fn(keys::F4)), Ev::None);
+        w.step(0);
+        w.step(5000);
+        assert_eq!(w.take_pending(), Some(Ev::Act(Act::EjectHard(0))));
         w.open(Kind::Disk, 1, units(None, Some("b.dsk")));
         w.opened_by(keys::F4);
         assert_eq!(w.key(Key::Fn(keys::F4)), Ev::Close, "연 키를 다시 누르면 꺼내지 않고 닫는다");
@@ -405,12 +391,11 @@ mod tests {
         let anim = DiskAnim::new();
         let mut w = MediaWin::new();
         w.open(Kind::Hard, 0, units(None, None));
-        assert!(!w.step(0));
         assert!(w.sync(units(Some("ProDOS 8MB.hdv"), None)));
         for (sw, sh) in [(640usize, 480usize), (1280, 800), (1920, 1080)] {
             let mut px = vec![0x00_20_40u32; sw * sh];
             let mut now = 0;
-            while w.step(now) {
+            while w.step(now) && now < 2000 {
                 let (x, y, dw, dh) = w.draw(&mut Canvas { px: &mut px, w: sw, h: sh }, &f, &anim);
                 assert!(x + dw <= sw && y + dh <= sh);
                 if sw == 1280 && (now == 200 || now == 800) {

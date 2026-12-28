@@ -228,6 +228,11 @@ pub(crate) fn foot_rows(k: Scale, w: u32, hints: &[(&str, &str)]) -> u32 {
     )
 }
 
+/// 본문 높이 `body` · 키 줄 수 `rows` 일 때 창 높이 (점)
+pub(crate) fn frame_h(k: Scale, body: u32, rows: u32) -> u32 {
+    k.p(52) + k.line() + body + k.p(14) + rows * k.p(28) + k.line()
+}
+
 /// 시안의 창 틀: 카드, 머리(네 색 줄 + 제목 + 부제 + 오른쪽 칩), 아래 키 줄. `wu`×`hu` = 1280×800 기준 크기.
 /// MSX 화면 위에 뜨는 팝업 (바탕을 칠하지 않고 창 자리를 [`crate::damage::note_win`] 에 적음)
 #[allow(clippy::too_many_arguments)]
@@ -1346,7 +1351,7 @@ fn vhd_panel(
             TEXT,
         );
         ty += lh;
-        line(c, ty, "종류", "X86MSX.VHD", VHD_TEXT);
+        line(c, ty, "종류", "ProDOS VHD", VHD_TEXT);
     } else {
         wrapped(
             Some(c),

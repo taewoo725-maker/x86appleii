@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-28
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 기종 ▸ 슬롯 구성: 왼쪽은 슬롯과 드라이브의 나무 목록, 오른쪽은 고른 자리의 설정. 확인하면 기계를 다시 켠다.
 //! 카드가 꽂히고 빠지는 움직임은 X86MSX `shell/src/slotwin.rs` 에서 옮김 (카트리지 대신 Apple II 카드).
 //! //c·//c+ 는 슬롯이 없어 켜고 끄는 목록, IIgs 는 슬롯마다 붙박이 장치와 카드 고르기.
@@ -104,6 +104,8 @@ pub enum Event {
     Close,
     /// 이 구성으로 다시 켜기
     Apply(Slots),
+    /// 드라이브의 쓰기 금지를 바꿈 (창은 그대로)
+    Protect(u8),
 }
 
 /// 움직이는 카드. `out` 이 먼저 다 빠지면 `card` 가 들어간다
@@ -123,6 +125,11 @@ pub struct Win {
     /// 오른쪽 목록에서 고르는 중이면 그 줄
     pick: Option<usize>,
     anim: Option<Anim>,
+    /// 디스크가 든 곳 (드라이브 1~4, 하드 1·2)과 드라이브의 쓰기 금지
+    inside: [bool; 6],
+    protect: [bool; 4],
+    /// 디스크가 든 드라이브가 빠져 한 번 더 묻는 중
+    ask: bool,
 }
 
 /// 천천히 출발해 천천히 멈춤 (0~1000)
@@ -203,9 +210,9 @@ fn picks(system: System, at: Place) -> Picks {
     let all = Slots::choices(system, at);
     let best = Slots::recommended(system).at(at);
     let next = match (system, at) {
-        (System::Plus, Place::Slot(0)) => Card::Saturn,
-        (System::Plus | System::E | System::Enhanced, Place::Slot(1)) => Card::SuperSerial,
-        (System::Plus | System::E | System::Enhanced, Place::Slot(4)) => Card::Mouse,
+        (System::II | System::Plus, Place::Slot(0)) => Card::Saturn,
+        (System::II | System::Plus | System::E | System::Enhanced, Place::Slot(1)) => Card::SuperSerial,
+        (System::II | System::Plus | System::E | System::Enhanced, Place::Slot(4)) => Card::Mouse,
         _ => best,
     };
     let order = |c: Card| if c == best { 0 } else if c == next { 1 } else if matches!(c, Card::None | Card::Builtin) { 3 } else { 2 };
@@ -221,7 +228,18 @@ fn picks(system: System, at: Place) -> Picks {
 
 impl Win {
     pub fn new(system: System, slots: Slots) -> Self {
-        Self { system, slots, was: slots, row: 0, pick: None, anim: None }
+        Self { system, slots, was: slots, row: 0, pick: None, anim: None, inside: [false; 6], protect: [false; 4], ask: false }
+    }
+
+    /// 지금 디스크가 든 곳과 쓰기 금지
+    pub fn holding(mut self, inside: [bool; 6], protect: [bool; 4]) -> Self {
+        (self.inside, self.protect) = (inside, protect);
+        self
+    }
+
+    /// 이 구성으로 바꾸면 디스크가 든 것이 빠지는가
+    fn loses(&self) -> bool {
+        (0..4).any(|d| self.inside[d] && !self.slots.has_drive(self.system, d)) || (self.inside[4] || self.inside[5]) && !self.system.is_iic() && !self.slots.has(Card::HardDisk)
     }
 
     fn rows(&self) -> impl Iterator<Item = Row> + use<> {
@@ -302,6 +320,7 @@ impl Win {
     pub fn key(&mut self, a: u8) -> Event {
         // 다 움직인 자리로 건너뜀
         self.anim = None;
+        let asked = core::mem::take(&mut self.ask);
         if let (Some(p), Row::At(at)) = (self.pick, self.at_row()) {
             let list = self.choices();
             match a {
@@ -321,9 +340,20 @@ impl Win {
             UP => self.row = (self.row + n - 1) % n,
             DOWN => self.row = (self.row + 1) % n,
             ESC => return Event::Close,
+            b'w' | b'W' => {
+                if let Row::Drive(d) = self.at_row()
+                    && self.slots.has_drive(self.system, d)
+                {
+                    self.protect[d] = !self.protect[d];
+                    return Event::Protect(d as u8);
+                }
+            }
             ENTER | RIGHT | b' ' => match self.at_row() {
                 Row::Cancel if a == ENTER => return Event::Close,
-                Row::Apply if a == ENTER => return if self.slots == self.was { Event::Close } else { Event::Apply(self.slots) },
+                Row::Apply if a == ENTER => {
+                    self.ask = !asked && self.loses();
+                    return if self.ask { Event::None } else if self.slots == self.was { Event::Close } else { Event::Apply(self.slots) };
+                }
                 // 꽂힌 카드에서 시작. 비어 있으면 맨 위(권장)에서
                 Row::At(at) if self.choices().len() > 1 => {
                     let now = self.slots.at(at);
@@ -401,8 +431,8 @@ impl Draw<'_, '_, '_> {
         self.slot_tree(win, v, r);
         let side = Rect { x: split + self.p(18), y: r.y + self.p(58), w: r.x + w - split - self.p(36), h: h - self.p(102) };
         self.slot_side(win, side);
-        let foot = if win.pick.is_some() { "↑↓ 고르기 · Enter 꽂기 · ← Esc 돌아가기" } else { "↑↓ 자리 · → Enter 바꾸기 · Space 켜기/끄기 · Esc 취소" };
-        self.text(Face::Regular, r.x + self.p(22), r.y + h - self.p(34), self.p(24), foot, 12, FAINT, w - self.p(44));
+        let foot = if win.ask { "디스크가 든 드라이브가 빠집니다 · 그래도 바꾸려면 Enter 한 번 더" } else if win.pick.is_some() { "↑↓ 고르기 · Enter 꽂기 · ← Esc 돌아가기" } else { "↑↓ 자리 · → Enter 바꾸기 · Space 켜기/끄기 · Esc 취소" };
+        self.text(if win.ask { Face::Semi } else { Face::Regular }, r.x + self.p(22), r.y + h - self.p(34), self.p(24), foot, 12, if win.ask { ACC } else { FAINT }, w - self.p(44));
     }
 
     fn slot_tree(&mut self, win: &Win, v: &View, r: Rect) {
@@ -511,8 +541,8 @@ impl Draw<'_, '_, '_> {
         let row = win.at_row();
         let Row::At(at) = row else {
             let lines: &[&str] = match row {
-                Row::Drive(1) if win.system.is_iic() => &["본체 밖에 잇는 두 번째 드라이브입니다."],
-                Row::Drive(_) => &["끄면 그 드라이브에 디스크를 넣을 수 없습니다."],
+                Row::Drive(d) if win.protect[d] => &["Space: 드라이브를 잇거나 뺍니다.", "뺀 드라이브에는 디스크를 넣을 수 없습니다.", "", "쓰기 금지: 켬  (W 로 바꿈)"],
+                Row::Drive(_) => &["Space: 드라이브를 잇거나 뺍니다.", "뺀 드라이브에는 디스크를 넣을 수 없습니다.", "", "쓰기 금지: 끔  (W 로 바꿈)"],
                 Row::Apply => &["바뀐 구성으로 전원을 다시 켭니다.", "뺀 드라이브의 디스크는 저장하고 꺼냅니다."],
                 _ => &["구성을 바꾸지 않고 닫습니다."],
             };
@@ -602,6 +632,19 @@ mod tests {
         assert_eq!(rows(System::Laser), [Row::At(Place::Slot(7)), Row::Drive(1), Row::Apply, Row::Cancel]);
         assert_eq!(rows(System::LaserEx2), [Row::Drive(1), Row::Apply, Row::Cancel]);
         assert_eq!(name(System::C, Place::Slot(4), Card::Builtin), "마우스");
+    }
+
+    #[test]
+    fn asks_before_losing_a_disk() {
+        let std = Slots::standard(System::Plus);
+        let mut w = Win::new(System::Plus, std).holding([true, false, false, false, false, false], [false; 4]);
+        go(&mut w, Row::Drive(0));
+        assert_eq!(w.key(b'w'), Event::Protect(0));
+        assert_eq!(press(&mut w, &[b' ']), Event::None);
+        go(&mut w, Row::Apply);
+        assert_eq!(w.key(ENTER), Event::None);
+        assert!(w.ask);
+        assert!(matches!(w.key(ENTER), Event::Apply(_)));
     }
 
     #[test]

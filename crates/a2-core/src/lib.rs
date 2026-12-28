@@ -6,6 +6,7 @@
 mod bootrom;
 mod cards;
 pub mod cpu;
+pub mod disasm;
 pub mod disk2;
 pub mod ensoniq;
 pub mod font;
@@ -27,4 +28,5 @@ mod videx;
 mod addon;
 pub mod uthernet;
 pub mod w65816;
+pub mod woz;
 pub mod z80;

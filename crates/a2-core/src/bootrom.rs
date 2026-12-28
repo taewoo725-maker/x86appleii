@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 대체 Disk II 슬롯 ROM (진짜 P5 ROM 이 없을 때). X86APPLEII 2.9.11 `src/bootrom.c` 를 옮김.
 //!
 //! 정해진 자리에 CPU 가 오면 에뮬레이터가 그 일을 대신하는 "덫" 방식:
@@ -59,7 +59,8 @@ impl<B: Board> Trap<'_, B> {
             *self.m.cycles() += 4000; // 섹터 하나 ≈ 1/8 바퀴
             let disk = self.m.disk();
             let d = &disk.d[disk.cur];
-            let got = if d.loaded { nib::read_phys(&d.nib[d.track()], None, sec & 15) } else { None };
+            let mut buf = [0; nib::TRACK_LEN];
+            let got = if d.loaded { nib::read_phys(d.nibbles(d.track(), &mut buf), None, sec & 15) } else { None };
             let Some((buf, _)) = got else {
                 self.cpu.pc = 0xC000 + (u16::from(self.m.disk_slot()) << 8) + READ; // 다음 걸음에 다시
                 return;
@@ -127,14 +128,16 @@ impl<B: Board> Trap<'_, B> {
         let phys = |s: u8| PRODOS_SKEW.iter().position(|&k| k == s).unwrap_or(0);
         if !write {
             for k in 0..2u16 {
-                let Some((sec, _)) = nib::read_phys(&self.m.disk().d[drive].nib[t], Some(t as u8), phys(s0 + k as u8) as u8) else { return 0x27 };
+                let mut nibs = [0; nib::TRACK_LEN];
+                let Some((sec, _)) = nib::read_phys(self.m.disk().d[drive].nibbles(t, &mut nibs), Some(t as u8), phys(s0 + k as u8) as u8) else { return 0x27 };
                 for (i, b) in sec.into_iter().enumerate() {
                     self.wr(buf.wrapping_add(k * 256 + i as u16), b);
                 }
             }
             return 0;
         }
-        if self.m.disk().d[drive].wp {
+        // `.woz` 는 이 대체 ROM 으로 쓰지 않는다 (트랙이 니블이 아니라 비트 줄)
+        if self.m.disk().d[drive].wp || self.m.disk().d[drive].is_woz {
             return 0x2B;
         }
         let mut track = [[0u8; 256]; 16];
@@ -161,7 +164,7 @@ impl<B: Board> Trap<'_, B> {
         let block = u16::from_le_bytes([self.rd_zp(0x46), self.rd_zp(0x47)]);
         let drive = usize::from(unit >> 7);
         let d = &self.m.disk().d[drive];
-        let (loaded, wp) = (d.loaded, d.wp);
+        let (loaded, wp) = (d.loaded, d.wp || d.is_woz);
         let err = if !loaded {
             0x2F
         } else {

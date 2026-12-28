@@ -197,7 +197,8 @@ impl SmfPlay {
                 0xF0 | 0xF7 => {
                     let len = varlen(d, &mut t.pos, t.end).unwrap_or(0) as usize;
                     let end = t.pos.saturating_add(len).min(t.end);
-                    let mut buf = [0u8; 512];
+                    // 큰 음색 덤프도 빠지지 않게 8 KB
+                    let mut buf = [0u8; 8192];
                     let mut k = 0;
                     if st == 0xF0 {
                         buf[0] = 0xF0;

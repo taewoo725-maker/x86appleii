@@ -111,6 +111,33 @@ pub(crate) struct Midi {
 }
 
 impl Midi {
+    /// 상태 파일에 들어가는 크기: 타이머 셋 + 레지스터 넷
+    pub(crate) const STATE: usize = 3 * 12 + 4;
+
+    pub(crate) fn write_state(&self, w: &mut crate::state::Writer<'_>) {
+        for t in &self.timer {
+            w.u8(t.control);
+            w.u16(t.latch);
+            w.u64(t.next);
+            w.u8(u8::from(t.flag));
+        }
+        for v in [self.msb, self.lsb, self.seen, self.control] {
+            w.u8(v);
+        }
+    }
+
+    pub(crate) fn read_state(&mut self, r: &mut crate::state::Reader<'_>) {
+        for t in &mut self.timer {
+            t.control = r.u8();
+            t.latch = r.u16();
+            t.next = r.u64();
+            t.flag = r.u8() != 0;
+        }
+        for v in [&mut self.msb, &mut self.lsb, &mut self.seen, &mut self.control] {
+            *v = r.u8();
+        }
+    }
+
     pub const fn new() -> Self {
         const T: Timer = Timer { control: 0, latch: 0xFFFF, next: 0, flag: false };
         Self { timer: [T; 3], msb: 0, lsb: 0, seen: 0, control: 0, rx: [0; 256], rr: 0, rw: 0, tx: [0; 1024], n: 0 }

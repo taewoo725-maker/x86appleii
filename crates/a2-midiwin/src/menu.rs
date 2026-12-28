@@ -53,7 +53,7 @@ pub fn is_midi(name: &str) -> bool {
 
 /// 하드디스크 이미지로 볼 확장자(`.hdd`·`.hdi`·`.ide`, 대소문자 무시, 9.0.23 MK_HD) — IDE 로 쓴다. (`.img` 는 9.0.23 처럼 묶음 안에서만 — [`ARC_HARD`])
 pub fn is_hard(name: &str) -> bool {
-    ext_in(name, &["hdd", "hdi", "ide"])
+    ext_in(name, &["hdv", "po", "2mg", "2img"])
 }
 
 /// 하드 이미지로 쓰는 `.dsk` (디스켓보다 큰 것만 — 플로피는 1.44 MB 까지). 하드 고르기 창에서만 보임

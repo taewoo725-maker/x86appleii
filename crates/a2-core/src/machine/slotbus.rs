@@ -238,11 +238,11 @@ impl Machine {
         self.hw.cards.reset(self.hw.cycles, false);
         self.hw.cards.sat_bank = 0;
         self.cpu.irq = 0;
-        for d in 0..2 {
+        for d in 0..4 {
             if !slots.has_drive(self.hw.system, d) {
                 self.eject_disk(d);
                 // 돌던 모터는 드라이브와 함께 없어진다
-                self.hw.disk.motor = false;
+                if d < 2 { &mut self.hw.disk } else { &mut self.hw.disk_b }.motor = false;
             }
         }
         match slots.find(Card::HardDisk) {
@@ -251,7 +251,7 @@ impl Machine {
             None if !self.hw.system.is_iic() => self.hw.hdd = hdd::Card::new(),
             None => {}
         }
-        if self.hw.system == super::System::Plus && !slots.has(Card::LanguageCard) && !slots.has(Card::Saturn) {
+        if matches!(self.hw.system, super::System::II | super::System::Plus) && !slots.has(Card::LanguageCard) && !slots.has(Card::Saturn) {
             self.hw.lc_read = false;
         }
     }

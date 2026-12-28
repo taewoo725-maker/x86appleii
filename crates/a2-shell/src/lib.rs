@@ -4,6 +4,7 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod vprodos;
 pub mod audio;
 pub mod cardio;
 pub mod config;
@@ -15,7 +16,10 @@ pub mod gsfile;
 pub mod growview;
 pub mod gsnv;
 pub mod gunzip;
+pub mod helpwin;
 pub mod hdimage;
+pub mod debugwin;
+pub mod drivesound;
 pub mod hotkeys;
 pub mod jpegw;
 pub mod joy;

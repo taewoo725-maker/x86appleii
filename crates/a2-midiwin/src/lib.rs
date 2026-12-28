@@ -38,6 +38,7 @@ pub mod midistat;
 pub use shim::fx;
 pub mod browse;
 pub mod hddraw;
+pub mod hardwin;
 pub mod menu;
 pub mod gameinfo;
 pub mod mixwin;

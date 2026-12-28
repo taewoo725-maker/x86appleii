@@ -95,6 +95,8 @@ impl Board<'_> {
         f.u32(&mut self.ticks);
         f.u32(&mut self.frame);
         f.u64(&mut self.time);
+        // 뒤에 더한 칸: 옛 상태 파일에는 없어 0 이 들어온다
+        f.u64(&mut self.paddle_start);
         self.ticks %= LINE_TICKS * LINES;
     }
 }
@@ -128,6 +130,14 @@ impl Iigs<'_> {
                 f.part(&mut b.disk, DISK2, Disk2::write_state, Disk2::read_state);
                 f.u8(&mut b.disk.iwm_mode);
                 f.u8(&mut b.disk.phases);
+                f.flag(&mut b.disk.sel35);
+                f.flag(&mut b.disk.hdsel);
+                for d in &mut b.disk.d35 {
+                    f.u8(&mut d.cyl);
+                    f.flag(&mut d.outward);
+                    f.flag(&mut d.motor);
+                    d.cyl = d.cyl.min(79);
+                }
             }
             b"SND " => b.sound.fields(f),
             _ => {}
@@ -177,16 +187,19 @@ impl Iigs<'_> {
         }
         let sizes = [self.board.size, SLOW_SIZE, RAM_SIZE];
         let (mut rest, mut seen, mut parts) = (&data[HEAD..], [false; 3], 0);
+        let mut bad = false;
         while !rest.is_empty() {
             let (name, body, next) = chunk(rest).ok_or(StateError::Bad)?;
             if let Some(i) = MEMORY.iter().position(|m| m[..] == *name) {
-                seen[i] = unpack(body, |_, _| {}) == Some(sizes[i] / PAGE);
+                // 같은 덩어리가 두 번 오거나 하나라도 크기가 틀리면 버린다
+                bad |= seen[i] || unpack(body, |_, _| {}) != Some(sizes[i] / PAGE);
+                seen[i] = true;
             } else if PARTS.iter().any(|p| p[..] == *name) {
                 parts += usize::from(body.len() <= PART);
             }
             rest = next;
         }
-        if seen == [true; 3] && parts == PARTS.len() { Ok(()) } else { Err(StateError::Bad) }
+        if !bad && seen == [true; 3] && parts == PARTS.len() { Ok(()) } else { Err(StateError::Bad) }
     }
 
     /// 상태를 넣는다. 실패하면 기계는 그대로다

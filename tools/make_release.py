@@ -115,7 +115,11 @@ USER_README = """X86APPLEII R{v} - {day}
 
 쓰는 법
   1. 남는 USB 메모리(FAT32) 루트에 복사합니다.
-  2. 가진 ROM 을 SystemROMS\\ 에 둡니다.
+  2. 가진 ROM 을 SystemROMS\\ 의 기종 폴더에 둡니다 (Apple II, Apple II+, Apple IIe,
+     Apple IIe Enhanced, Apple IIc, Apple IIc Plus, Apple IIgs, Laser 128, Laser 128EX,
+     Laser 128EX2). 여러 기종이 같이 쓰는 것(341-*.bin, 342-0265, VIDEX*, LASER128_VIDEO)은
+     Common 폴더. 폴더 없이 SystemROMS\\ 바로 아래에 두어도 읽습니다.
+       APPLE2O.ROM, 341-0036.bin                  Apple ][ (Integer BASIC)
        APPLE2P.ROM, 341-0036.bin                  Apple ][+
        APPLE2E.ROM / APPLE2EU.ROM, 342-*.bin      //e, //e Enhanced
        APPLE2C.ROM                                //c

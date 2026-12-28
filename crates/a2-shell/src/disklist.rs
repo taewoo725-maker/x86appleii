@@ -1,7 +1,8 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! `DISKS` 폴더의 디스크 이름 목록 (하드웨어에 닿지 않음). 하위 폴더의 파일은 `폴더/이름` 으로 적는다.
 
 use a2_core::nib::{DSK_SIZE, NIB_SIZE, Order};
+use a2_core::woz::WOZ_MAX;
 use core::cmp::Ordering;
 use core::fmt::Write;
 
@@ -107,18 +108,24 @@ fn ends(name: &str, ext: &str) -> bool {
     n.len() > e.len() && n[n.len() - e.len()..].eq_ignore_ascii_case(e)
 }
 
+/// `이름.dsk.gz` 처럼 압축한 디스크면 속 이름 (`이름.dsk`). 읽기 전용
+pub fn gz_inner(name: &str) -> Option<&str> {
+    let inner = name.get(..name.len().checked_sub(3)?)?;
+    (ends(name, ".gz") && [".dsk", ".do", ".po", ".nib", ".woz"].iter().any(|e| ends(inner, e))).then_some(inner)
+}
+
 /// 넣을 수 있는 디스크 파일인가 (이름과 크기). `._` 로 시작하는 것은 맥의 곁파일
 pub fn usable(name: &str, size: u64) -> bool {
     !name.starts_with("._")
-        && match size {
+        && (gz_inner(name).is_some() && (18..=WOZ_MAX as u64 / 2).contains(&size) || ends(name, ".woz") && (1536..=WOZ_MAX as u64).contains(&size) || match size {
             s if s == DSK_SIZE as u64 => [".dsk", ".do", ".po"].iter().any(|e| ends(name, e)),
             s if s == NIB_SIZE as u64 => ends(name, ".nib"),
             _ => false,
-        }
+        })
 }
 
 pub fn order_of(name: &str) -> Order {
-    if ends(name, ".po") { Order::Prodos } else { Order::Dos }
+    if ends(gz_inner(name).unwrap_or(name), ".po") { Order::Prodos } else { Order::Dos }
 }
 
 pub struct List {
@@ -169,9 +176,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compressed_images() {
+        assert_eq!(gz_inner("Game.DSK.gz"), Some("Game.DSK"));
+        assert_eq!(gz_inner("notes.txt.gz"), None);
+        assert!(usable("a.po.gz", 5000) && !usable("a.gz", 5000) && !usable("a.dsk.gz", 600_000));
+        assert!(order_of("a.po.gz") == order_of("a.po"));
+    }
+
+    #[test]
     fn filters_by_name_and_size() {
         assert!(usable("A.DSK", 143_360) && usable("b.po", 143_360) && usable("c.Nib", 232_960));
-        assert!(!usable("A.DSK", 143_361) && !usable("._A.dsk", 143_360) && !usable("a.woz", 143_360) && !usable(".dsk", 143_360));
+        assert!(!usable("A.DSK", 143_361) && !usable("._A.dsk", 143_360) && !usable("a.woz", 100) && usable("a.woz", 234_496) && !usable(".dsk", 143_360));
         assert_eq!(order_of("X.PO"), Order::Prodos);
         assert_eq!(order_of("X.do"), Order::Dos);
     }

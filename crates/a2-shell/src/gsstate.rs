@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! Apple IIgs 의 상태 저장·불러오기. 규칙은 `store.rs` 와 같다: 디스크는 이름만 남기고, 불러올 때 파일에서 다시 넣는다.
 //! IIgs 는 하드 디스크로 켜는 일이 많아 하드 디스크도 함께 맞춘다.
 
@@ -30,14 +30,14 @@ fn path(name: &str) -> crate::Line {
 }
 
 /// 상태 저장. `quick` 이면 `QUICK.STA`, 아니면 다음 번호의 새 파일
-pub fn save(files: &mut Files, st: &mut Storage, disks: &mut Disks, hard: &HardDisks, g: &mut Gs, speed: u8, quick: bool) -> Note {
+pub fn save(files: &mut Files, st: &mut Storage, disks: &mut Disks, hard: &HardDisks, g: &mut Gs, speed: u8, fixed: Option<&str>) -> Note {
     if !disks.save_all(files, st, &mut g.iigs) {
         return "디스크를 저장하지 못해 상태를 저장하지 않았습니다";
     }
     if !files.mkdirs(st, &[statefile::DIR, dir()]) {
         return FAILED;
     }
-    let Some(name) = state_name(files, st, dir(), quick) else { return FAILED };
+    let Some(name) = state_name(files, st, dir(), fixed) else { return FAILED };
     let ([d1, d2, ..], [h1, h2]) = (disks.names, hard.names());
     let ([p1, p2, ..], [q1, q2]) = (disks.protect, hard.protect);
     Head { speed, protect: [p1, p2, q1, q2], disk: [d1, d2, h1, h2] }.write(g.state);
@@ -47,7 +47,7 @@ pub fn save(files: &mut Files, st: &mut Storage, disks: &mut Disks, hard: &HardD
         return FAILED;
     }
     crate::diag_note(format_args!("state: saved {} ({} KB, {} ms)", name.as_str(), (HEAD + n) / 1024, files.millis(from)));
-    if quick { "빠른 저장했습니다 (F7 로 불러오기)" } else { "새 파일에 상태를 저장했습니다 (Alt+F7 목록)" }
+    if fixed.is_some() { "빠른 저장했습니다 (F7 로 불러오기)" } else { "새 파일에 상태를 저장했습니다 (Alt+F7 목록)" }
 }
 
 /// 상태 파일 목록을 고르기 창의 목록에 (크기가 저마다 달라 이름과 가장 작은 크기만 본다)
@@ -67,7 +67,7 @@ pub fn scan(files: &mut Files, st: &mut Storage, disks: &mut Disks) {
 }
 
 /// 상태 불러오기. 성공하면 속도를 함께 돌려준다
-pub fn load(files: &mut Files, st: &mut Storage, disks: &mut Disks, hard: &mut HardDisks, g: &mut Gs, name: &str) -> (Note, Option<u8>) {
+pub fn load(t: &hal::BspToken, files: &mut Files, st: &mut Storage, disks: &mut Disks, hard: &mut HardDisks, g: &mut Gs, name: &str) -> (Note, Option<u8>) {
     let n = match files.read(st, path(name).as_str(), g.state) {
         Ok(n) => n,
         Err(status::NOT_FOUND) => return ("저장한 상태가 없습니다 (F8 = 빠른 저장)", None),
@@ -86,6 +86,8 @@ pub fn load(files: &mut Files, st: &mut Storage, disks: &mut Disks, hard: &mut H
     }
     let mut missing = false;
     // 1번과 2번을 맞바꾼 상태도 되게 하드는 먼저 모두 꺼낸다
+    // 가상 하드에 쓴 것을 먼저 폴더에
+    hard.flush_all(files, st);
     for u in 0..2 {
         hard.eject(&mut g.iigs, u);
     }
@@ -97,7 +99,7 @@ pub fn load(files: &mut Files, st: &mut Storage, disks: &mut Disks, hard: &mut H
         }
         hard.protect[d] = head.protect[2 + d];
         if let Some(name) = head.disk[2 + d] {
-            missing |= !hard.insert(files, st, &mut g.iigs, d, name).is_empty();
+            missing |= !hard.insert(t, files, st, &mut g.iigs, d, name).is_empty();
         }
     }
     if g.iigs.load_state(body).is_err() {

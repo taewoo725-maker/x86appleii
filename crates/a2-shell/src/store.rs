@@ -22,6 +22,12 @@ use io_svc::status;
 /// 설정이 바뀐 뒤 이만큼(프레임) 그대로면 쓴다
 const SETTLE: u32 = 120;
 
+fn slots_path(system: System) -> crate::Line {
+    let mut p = crate::Line::new();
+    let _ = write!(p, "{}/MYSLOTS.INI", machines::info(system).ini_dir);
+    p
+}
+
 pub struct Store {
     state: &'static mut [u8],
     old: &'static mut [u8],
@@ -36,10 +42,10 @@ pub struct Store {
 }
 
 /// 상태 파일의 이름: 빠른 저장이면 `QUICK.STA`, 아니면 `dir` 에서 다음 번호. 폴더를 못 읽으면 `None`
-pub fn state_name(files: &mut Files, st: &mut Storage, dir: &str, quick: bool) -> Option<crate::Line> {
+pub fn state_name(files: &mut Files, st: &mut Storage, dir: &str, fixed: Option<&str>) -> Option<crate::Line> {
     let mut name = crate::Line::new();
-    if quick {
-        let _ = name.write_str(statefile::QUICK);
+    if let Some(fixed) = fixed {
+        let _ = name.write_str(fixed);
     } else {
         let mut next = 1;
         if files.list(st, dir, |n, _| next = next.max(statefile::next_number(core::iter::once(n)))).is_err() || next > 9999 {
@@ -107,6 +113,27 @@ impl Store {
         c
     }
 
+    /// 지금 슬롯 구성을 이 기종의 `MYSLOTS.INI` 에
+    pub fn save_slots(&mut self, files: &mut Files, st: &mut Storage, c: Config) -> Note {
+        let m = machines::info(c.system);
+        let path = slots_path(c.system);
+        let n = c.write_machine(&[], self.new);
+        if files.mkdirs(st, &["INI", m.ini_dir]) && files.write(st, path.as_str(), &self.new[..n]) { "내 구성을 저장했습니다" } else { "내 구성 저장 실패" }
+    }
+
+    /// `MYSLOTS.INI` 의 슬롯 구성
+    pub fn load_slots(&mut self, files: &mut Files, st: &mut Storage, mut c: Config) -> Result<Slots, Note> {
+        match files.read(st, slots_path(c.system).as_str(), self.old) {
+            Ok(n) => {
+                c.slots = Slots::recommended(c.system);
+                c.parse(&self.old[..n]);
+                Ok(c.slots.sane(c.system))
+            }
+            Err(status::NOT_FOUND) => Err("저장한 구성이 없습니다"),
+            Err(_) => Err("내 구성을 읽지 못했습니다"),
+        }
+    }
+
     /// `c.system` 의 드라이브 설정을 읽는다
     pub fn load_machine(&mut self, files: &mut Files, st: &mut Storage, c: &mut Config) {
         (c.protect, c.disk) = ([false; 4], [None; 4]);
@@ -116,6 +143,7 @@ impl Store {
         (c.midi, c.soundfont, c.mt_rom) = (Default::default(), None, [None; 2]);
         (c.d35_protect, c.d35) = ([false; 2], [None; 2]);
         c.slots = Slots::recommended(c.system);
+        c.keep_state = false;
         self.parse_file(files, st, machines::info(c.system).settings, c);
         c.slots = c.slots.sane(c.system);
     }
@@ -189,6 +217,18 @@ impl Store {
         Self::save_picture(files, st, |files, st, path| png::encode(frame, monitor, out).is_some_and(|n| files.write(st, path, &out[..n])))
     }
 
+    /// 화면의 글을 `TEXT/SCREENnnn.TXT` 로 (텍스트 붙여넣기 목록에 그대로 보인다)
+    pub fn save_text(&mut self, files: &mut Files, st: &mut Storage, text: &[u8]) -> Note {
+        let dir = a2_shell::paste::DIR;
+        let mut next = 1;
+        if !files.mkdirs(st, &[dir]) || files.list(st, dir, |n, _| next = next.max(a2_shell::paste::next_screen(n))).is_err() || next > 9999 {
+            return "화면 글자 저장 실패";
+        }
+        let mut path = crate::Line::new();
+        let _ = write!(path, "{dir}/SCREEN{next:04}.TXT");
+        if files.write(st, path.as_str(), text) { "화면의 글을 TEXT 폴더에 저장했습니다" } else { "화면 글자 저장 실패" }
+    }
+
     /// 다음 번호의 이름을 정해 `write` 로 쓴다
     pub fn save_picture(files: &mut Files, st: &mut Storage, write: impl FnOnce(&mut Files, &mut Storage, &str) -> bool) -> Note {
         if !files.mkdirs(st, &[png::DIR]) {
@@ -205,8 +245,8 @@ impl Store {
         if ok { "화면을 SCREENSHOTS 폴더에 저장했습니다" } else { "화면 저장 실패" }
     }
 
-    /// 상태 저장. `quick` 이면 `QUICK.STA`, 아니면 다음 번호의 새 파일
-    pub fn save_state(&mut self, files: &mut Files, st: &mut Storage, disks: &mut Disks, apple: &mut Machine, speed: u8, quick: bool) -> Note {
+    /// 상태 저장. `fixed` 가 있으면 그 이름, 없으면 다음 번호의 새 파일
+    pub fn save_state(&mut self, files: &mut Files, st: &mut Storage, disks: &mut Disks, apple: &mut Machine, speed: u8, fixed: Option<&str>) -> Note {
         // 상태에는 디스크 이름만 남으므로 바뀐 내용을 먼저 파일에
         if !disks.save_all(files, st, apple) {
             return "디스크를 저장하지 못해 상태를 저장하지 않았습니다";
@@ -215,7 +255,7 @@ impl Store {
         if !files.mkdirs(st, &[statefile::DIR, dir]) {
             return "상태 저장 실패";
         }
-        let Some(name) = state_name(files, st, dir, quick) else { return "상태 저장 실패" };
+        let Some(name) = state_name(files, st, dir, fixed) else { return "상태 저장 실패" };
         let head = Head { speed, protect: [disks.protect[0], disks.protect[1]], disk: [disks.names[0], disks.names[1]] };
         let Some(body) = statefile::write_head(&head, self.state) else { return "상태 저장 실패" };
         let Some(n) = apple.save_state(body) else { return "상태 저장 실패" };
@@ -223,7 +263,16 @@ impl Store {
             return "상태 저장 실패";
         }
         crate::diag_note(format_args!("state: saved {}", name.as_str()));
-        if quick { "빠른 저장했습니다 (F7 로 불러오기)" } else { "새 파일에 상태를 저장했습니다 (Alt+F7 목록)" }
+        if fixed.is_some() { "빠른 저장했습니다 (F7 로 불러오기)" } else { "새 파일에 상태를 저장했습니다 (Alt+F7 목록)" }
+    }
+
+    /// 켤 때 이어 쓴 상태 파일은 비운다: 전원이 갑자기 끊긴 다음에 옛 상태로 켜지지 않게
+    pub fn spend_state(files: &mut Files, st: &mut Storage, system: System) {
+        let mut path = crate::Line::new();
+        let _ = write!(path, "{}/{}", machines::info(system).states, statefile::AUTO);
+        if !files.write(st, path.as_str(), &[]) {
+            crate::diag_note(format_args!("state: {} not cleared", path.as_str()));
+        }
     }
 
     /// 상태 파일 목록을 고르기 창의 목록에
@@ -264,6 +313,7 @@ impl Store {
         {
             apple.set_slots(s);
             if !apple.system().is_iic() && !s.has(Card::HardDisk) {
+                hard.flush_all(files, st);
                 (0..2).for_each(|u| hard.eject(apple, u));
             }
         }

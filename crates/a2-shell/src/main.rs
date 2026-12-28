@@ -23,6 +23,7 @@ mod front;
 mod inwin;
 mod rec;
 mod mixctl;
+mod pick_hd;
 mod pick_song;
 mod midi;
 mod midialloc;
@@ -60,6 +61,7 @@ use a2_shell::menu::{self, Act};
 use a2_shell::screen::{self, Monitor};
 use a2_shell::statefile;
 use a2_shell::sysview;
+use a2_shell::debugwin;
 use a2_shell::uifont::{self, Fonts};
 use hal::BspToken;
 use hal::uefi::{SystemTable, gop::Gop};
@@ -286,6 +288,8 @@ const NO_USB: &str = "USB 를 넘겨받지 못해 디스크를 쓸 수 없습니
 const NO_USB_SAVE: &str = "USB 를 넘겨받지 못해 저장할 수 없습니다";
 /// 넣는 움직임이 끝난 뒤의 부팅을 키처럼 넣는 번호
 const BOOT_NOW: Key = Key::Fn(0xFF);
+/// "상태 저장"을 켠 기종을 켠 뒤의 불러오기를 키처럼 넣는 번호
+const RESUME: Key = Key::Fn(0xFE);
 const UNSAVED: &str = "디스크나 테이프 저장 실패 - 한 번 더 고르면 저장하지 않고 끝냅니다";
 const NO_DRIVE: &str = "드라이브가 빠져 있습니다 (기종 - 슬롯 구성에서 꽂습니다)";
 
@@ -391,7 +395,6 @@ fn run(t: &BspToken) -> Option<()> {
     let mut menus = menu::State::new();
     let (mut paused, mut status_screen) = (false, false);
     // CPU 상태 보기, 조이스틱으로 갈 입력
-    let mut cpu_view = false;
     let mut stats = sysstat::Stats::new(t, tsc_hz, frame, (info.cpus_enabled, info.cpus_total));
     let mut pads = joy::Input::new();
     // 화면 전체를 다시 그려야 하는지, 마지막으로 그린 Apple 화면의 지문
@@ -399,6 +402,12 @@ fn run(t: &BspToken) -> Option<()> {
     let mut shown = 0u64;
     let mut files = files::Files::new(t, tsc_hz)?;
     let mut disks = disks::Disks::new(t)?;
+    let mut drive_sound = a2_shell::drivesound::DriveSound::new();
+    let mut debug = debugwin::DebugWin::new();
+    let mut debug_was_paused = false;
+    let mut help: Option<a2_shell::helpwin::Topic> = None;
+    // 디버거의 "주소까지"가 포기하는 명령 수 (약 3 초 분량)
+    const DEBUG_MOST: u32 = 1_000_000;
     let mut hard = harddisk::HardDisks::new(t, harddisk::Kind::Hard)?;
     let mut d35 = harddisk::HardDisks::new(t, harddisk::Kind::Disk35)?;
     let mut store = store::Store::new(t)?;
@@ -412,6 +421,11 @@ fn run(t: &BspToken) -> Option<()> {
     }
     // [오류 기록 끝]
     let mut media = MediaWin::new();
+    // 하드 이미지·가상 하드 폴더 고르기 (X86MSX 의 파일 고르기 창)
+    let mut hd_pick = {
+        let bytes = hal::uefi::alloc_pages(t, pick_hd::ENTRIES * size_of::<pick_hd::Ent>(), false)?;
+        pick_hd::HdPick::new(hal::place::place_filled(bytes, pick_hd::ENTRIES, pick_hd::Ent::EMPTY)?)
+    };
     // 테이프 창을 메뉴에서 열었는가 (Esc 로 그 메뉴에 돌아감)
     let mut tape_menu = false;
     let mut media_menu = false;
@@ -427,6 +441,8 @@ fn run(t: &BspToken) -> Option<()> {
     // MIDI 카드의 음원. 합성은 일꾼 코어에서 (큰 스택)
     let mut synth = midi::Midi::new(t)?;
     let mut panel = front::Front::new(t)?;
+    // 하드 창·고르기 창(X86MSX 것)이 쓰는 글꼴도 켤 때 풀어 둔다
+    panel.load_fonts(t);
     let mut input = inwin::InWin::new();
     let mut mouse_scale = inwin::Scale::default();
     let mut rec = rec::Rec::new();
@@ -463,6 +479,10 @@ fn run(t: &BspToken) -> Option<()> {
     if cfg.system == System::Gs && gs.is_none() {
         cfg.system = System::Plus;
         cfg.slots = Slots::recommended(System::Plus);
+        // IIgs 때 읽은 설정(속도·모니터·디스크 따위)이 ][+ 에 섞이지 않게 ][+ 의 것을 읽는다
+        if let Some(u) = usb.as_mut() {
+            store.load_machine(&mut files, u, &mut cfg);
+        }
     }
     let mut on_gs = cfg.system == System::Gs;
     // Laser 128EX/2 의 시계 칩에 줄 PC 시계
@@ -472,7 +492,7 @@ fn run(t: &BspToken) -> Option<()> {
     }
     set_slots(&mut apple, &mut gs, on_gs, cfg.slots);
     if let Some(u) = usb.as_mut() {
-        if !disks.restore(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) | !hard.restore(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) | !d35.restore(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) {
+        if !disks.restore(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) | !hard.restore(t, &mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) | !d35.restore(t, &mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) {
             (note, note_left) = ("지난번 디스크를 넣지 못했습니다", 240);
         }
         store.keep(Config { disk: disks.names, hdd: hard.names(), d35: d35.names(), ..cfg });
@@ -483,10 +503,20 @@ fn run(t: &BspToken) -> Option<()> {
         g.configure(&cfg.gs, &roms);
         g.iigs.power_on();
     }
+    // 지난번에 "최대"로 두었으면 CPU 를 많이 쓰는 까닭을 알린다
+    if cfg.speed == 0 && note.is_empty() {
+        (note, note_left) = ("속도가 최대라 CPU 를 많이 씁니다 (설정 - 시스템에서 바꿈)", 480);
+    }
     // //c+ 펌웨어는 리셋 뒤 2초쯤에야 사과 키를 본다: 짧게 눌러도 되게 그동안 누른 것으로 둔다 (남은 바퀴 수, 키)
     let mut apple_hold = (0u32, [false; 2]);
     // 준비 끝: 방이 환해지고 모니터 속으로 들어간다
     titleboot::set_name(machines::info(cfg.system).name);
+    // 부팅에서 생긴 문제는 타이틀 아래에 적는다
+    if usb.is_none() {
+        titleboot::problem(NO_USB);
+    } else if !on_gs && !roms.has_file(cfg.system) {
+        titleboot::problem("Apple ROM 이 없어 대체 ROM 으로 켭니다");
+    }
     match titleboot::finish(t) {
         Some((ready, end)) => diag_note(format_args!("title: the boot was ready {ready} ms after the title came up, the Apple starts at {end} ms")),
         None => diag_note(format_args!("title: off (no memory or no picture)")),
@@ -494,6 +524,8 @@ fn run(t: &BspToken) -> Option<()> {
     // 무선랜 창·자동 접속. IO 코어는 켜라고 알리기 전에는 랜을 꺼 두므로 여기서 스위치도 알린다 (무선은 설정대로)
     let mut wlan = wlan::Wlan::new(t, lan.as_ref(), wifi.off, cfg.wifi_on);
     let mut wlan_save = false;
+    // "상태 저장"을 켠 기종: 켜고(기종을 바꾸고) 나서 지난번 상태를 불러온다
+    let mut resume = cfg.keep_state;
     let restart = loop {
         let mut keys = [None; 16];
         let mut nk = 0;
@@ -518,6 +550,9 @@ fn run(t: &BspToken) -> Option<()> {
         }
         if core::mem::take(&mut boot_now) {
             put(BOOT_NOW);
+        }
+        if core::mem::take(&mut resume) {
+            put(RESUME);
         }
         hal::uefi::ps2::poll(t, |b| {
             if let Some(k) = kb.ps2(b) {
@@ -610,6 +645,13 @@ fn run(t: &BspToken) -> Option<()> {
         if let Some(said) = said {
             (note, note_left, redraw) = (said, 240, true);
         }
+        // 가상 하드에 쓴 것은 2초 쉬면 폴더에 되돌린다
+        if let Some(u) = usb.as_mut() {
+            let said = hard.step(&mut files, u, tsc_hz * 2);
+            if !said.is_empty() {
+                (note, note_left, redraw) = (said, 600, true);
+            }
+        }
         // 디스크·하드 창: 든 것과 최근 파일을 맞추고 움직임을 나아가게 한다
         let mut media_moving = false;
         if let Some(kind) = media.kind() {
@@ -633,9 +675,13 @@ fn run(t: &BspToken) -> Option<()> {
             }
         }
         let mut exit = None;
-        for k in keys.iter().flatten() {
-            let (code, mods) = kb.press_info();
-            if let Some(e) = menus.key_edit.as_mut() {
+        // 키가 없어도 창의 움직임이 끝나 할 일이 생기면 한 번 돈다
+        let wake = media.has_pending().then_some(Key::Other(0));
+        for k in keys.iter().flatten().chain(wake.iter()) {
+            // 앱이 키처럼 넣은 것(부팅·불러오기·창 깨우기)은 눌린 키가 아니다: 어느 창도 가져가지 않는다
+            let order = matches!(*k, BOOT_NOW | RESUME);
+            let (code, mods) = if order || *k == Key::Other(0) { (0, 0) } else { kb.press_info() };
+            if let Some(e) = menus.key_edit.as_mut().filter(|_| !order) {
                 if e.press(code, mods, &mut cfg.hotkeys) {
                     menus.key_edit = None;
                 }
@@ -649,8 +695,71 @@ fn run(t: &BspToken) -> Option<()> {
                 Key::Fn(keys::F10) => Key::Other(keys::F10),
                 k => k,
             };
+            // Win+H: 지금 화면의 도움말. 떠 있는 동안 키는 아무 데도 가지 않는다
+            if !order {
+                let win = kb.down[0xDB] || kb.down[0xDC];
+                if help.is_some() {
+                    if matches!(*k, Key::Ascii(0x1B) | Key::Fn(keys::F10)) || win && code == 0x23 {
+                        help = None;
+                        redraw = true;
+                    }
+                    continue;
+                }
+                if win && code == 0x23 {
+                    use a2_shell::helpwin::Topic;
+                    use menu::mediawin::Kind;
+                    help = Some(match () {
+                        () if debug.is_open() => Topic::Debugger,
+                        () if pick.is_open() => Topic::DiskPick,
+                        () if hd_pick.is_open() => Topic::HardPick,
+                        () if media.kind() == Some(Kind::Hard) => Topic::HardWin,
+                        () if media.is_open() => Topic::DiskWin,
+                        () if wlan.is_open() => Topic::Wifi,
+                        () if input.is_open() => Topic::Input,
+                        () if mixer_win.is_open() => Topic::Mixer,
+                        () if panel.is_open() => Topic::Midi,
+                        () if tapes.is_open() => Topic::Tape,
+                        () => menus.help_topic().unwrap_or(Topic::Apple),
+                    });
+                    redraw = true;
+                    continue;
+                }
+            }
+            // 디버거: F10 말고는 창이 받는다
+            if debug.is_open() && !menus.open && !order {
+                redraw = true;
+                if *k == Key::Fn(keys::F10) {
+                    debug.close();
+                    paused = debug_was_paused;
+                } else {
+                    let Key::Ascii(a) = *k else { continue };
+                    let mut io = harddisk::Io { hd: &mut hard, d35: &mut d35, files: &mut files, st: usb.as_mut() };
+                    match debug.key(a, &mut apple) {
+                        debugwin::Cmd::Stay => continue,
+                        debugwin::Cmd::Close => {
+                            debug.close();
+                            paused = debug_was_paused;
+                            continue;
+                        }
+                        debugwin::Cmd::Step => apple.debug_step(&mut io),
+                        debugwin::Cmd::Over => match debug.after_call() {
+                            Some(to) if !apple.debug_run_to(to, DEBUG_MOST, &mut io) => debug.say("돌아오지 않아 멈췄습니다"),
+                            Some(_) => {}
+                            None => apple.debug_step(&mut io),
+                        },
+                        debugwin::Cmd::Frame => apple.run_frame_with(&mut io),
+                        debugwin::Cmd::RunTo(to) => {
+                            if !apple.debug_run_to(to, DEBUG_MOST, &mut io) {
+                                debug.say("그 주소에 닿지 않아 멈췄습니다");
+                            }
+                        }
+                    }
+                    debug.look(&mut apple);
+                    continue;
+                }
+            }
             // 무선랜 창: 글자를 쓰는 창이라 F10(메뉴) 말고는 모두 창이 받는다
-            if wlan.is_open() && !menus.open {
+            if wlan.is_open() && !menus.open && !order {
                 if *k == Key::Fn(keys::F10) {
                     wlan_save |= wlan.close(&mut cfg);
                     redraw = true;
@@ -668,11 +777,13 @@ fn run(t: &BspToken) -> Option<()> {
                 can_save: usb.is_some(),
                 volume: cfg.volume,
                 muted: cfg.muted,
+                drive_sound: cfg.drive_sound,
                 level: 0,
                 paused,
                 speed: cfg.speed,
                 monitor: cfg.monitor,
                 scanlines: cfg.scanlines,
+                mask: cfg.mask,
                 remember: cfg.remember,
                 pasting: pasting.active(),
                 system: cfg.system,
@@ -696,18 +807,24 @@ fn run(t: &BspToken) -> Option<()> {
                 files: disks.list.names(),
                 recent: Some(&store.recent),
                 floppy_first: cfg.floppy_first,
+                keep_state: cfg.keep_state,
                 joystick: cfg.joystick,
                 usb_mouse: cfg.usb_mouse,
                 apple_mouse: cfg.apple_mouse,
                 recording: rec.on(),
-                cpu_view,
                 hotkeys: cfg.hotkeys,
                 room: found.room,
             };
             let mut act = None;
+            // 하드 창에서 튀어나오는 움직임이 끝났으면 이제 뺀다
+            if let Some(Ev::Act(a)) = media.take_pending() {
+                (act, redraw) = (Some(a), true);
+            }
             // 이 일을 메뉴에서 골랐는가 (디스크·테이프 창의 Esc 가 그 메뉴로 돌아감)
             let mut from_menu = false;
-            if anim.active() {
+            if order {
+                act = Some(if *k == BOOT_NOW { Act::PowerCycle } else { Act::Resume });
+            } else if anim.active() {
                 anim.skip();
             } else if pick.is_open() {
                 pick_key = true;
@@ -730,10 +847,19 @@ fn run(t: &BspToken) -> Option<()> {
                         act = Some(Act::Insert(pick.target(), name, boot));
                     }
                 }
+            } else if hd_pick.is_open() {
+                match hd_pick.key(*k, code == 0xD2, code == 0xD3, kb.backspace(), &mut files, usb.as_mut()) {
+                    pick_hd::Picked::Stay | pick_hd::Picked::Close => {}
+                    pick_hd::Picked::Chosen(unit, name) => act = Some(Act::Insert(menu::HARDS[unit], name, false)),
+                    pick_hd::Picked::Unmount(unit) => act = Some(Act::EjectHard(unit as u8)),
+                    pick_hd::Picked::Failed(why) => (note, note_left) = (why, 240),
+                }
+                redraw = true;
+                next = next.max(hal::time::tsc());
             } else if media.is_open() {
                 // Shift·Ctrl 과 함께 누른 F3·F4 는 창의 "다음 디스크"·"꺼내기"가 아니다
                 let modified = mods & (a2_shell::hotkeys::SHIFT | a2_shell::hotkeys::CTRL) != 0 && matches!(*k, Key::Fn(keys::F3 | keys::F4));
-                match if modified { Ev::None } else { media.key(*k) } {
+                match if modified { Ev::None } else { media.key_with(*k, mods & a2_shell::hotkeys::SHIFT != 0) } {
                     Ev::None => {}
                     Ev::Close => {
                         media.close();
@@ -824,9 +950,7 @@ fn run(t: &BspToken) -> Option<()> {
                 }
             } else {
                 match *k {
-                    BOOT_NOW => act = Some(Act::PowerCycle),
                     _ if hot.is_some() => act = hot.and_then(|h| h.act(cfg.speed, cfg.monitor)),
-                    Key::Ascii(0x1B) if cpu_view => (cpu_view, redraw) = (false, true),
                     Key::Ascii(a) => {
                         typed.key(a);
                         typed_count += 1;
@@ -856,6 +980,32 @@ fn run(t: &BspToken) -> Option<()> {
                     (note, note_left, act, redraw) = (UNSAVED, 600, None, true);
                 }
             }
+            // 내 구성 불러오기는 슬롯 구성 창에서 고른 것과 같은 길로
+            if act == Some(Act::LoadSlots) {
+                act = None;
+                match usb.as_mut().map(|u| store.load_slots(&mut files, u, cfg)) {
+                    Some(Ok(slots)) if slots == cfg.slots => (note, note_left) = ("저장한 구성이 지금과 같습니다", 240),
+                    Some(Ok(slots)) => act = Some(Act::Plug(slots)),
+                    Some(Err(said)) => (note, note_left) = (said, 240),
+                    None => (note, note_left) = (NO_USB_SAVE, 240),
+                }
+            }
+            // 새 하드: 만든 뒤에는 고른 것과 같은 길로 넣는다
+            if let Some(Act::NewHard(u)) = act {
+                act = None;
+                if !on_gs && !apple.takes_hdd() || !cfg.system.is_iic() && !cfg.slots.has(Card::HardDisk) {
+                    (note, note_left) = (NO_DRIVE, 240);
+                } else if let Some(st) = usb.as_mut() {
+                    sound.quiet();
+                    match harddisk::HardDisks::create_image(&mut files, st) {
+                        Ok(name) => act = Some(Act::Insert(menu::HARDS[usize::from(u)], name, false)),
+                        Err(said) => (note, note_left) = (said, 240),
+                    }
+                    next = hal::time::tsc() + frame;
+                } else {
+                    (note, note_left) = (NO_USB_SAVE, 240);
+                }
+            }
             match act {
                 Some(Act::GrowUsb) => {
                     // 저장이 다 되고 표를 남겼을 때만 다시 시작한다
@@ -877,6 +1027,11 @@ fn run(t: &BspToken) -> Option<()> {
                         (note, note_left) = (UNSAVED, 600);
                     }
                 }
+                // 빠진 드라이브·카드에 "최근 파일"을 고름
+                Some(Act::Recent(p, _)) if p < 2 && !cfg.slots.has_drive(cfg.system, usize::from(p)) => (note, note_left) = (NO_DRIVE, 240),
+                Some(Act::Recent(p, _)) if p >= 2 && !cfg.system.is_iic() && !cfg.slots.has(Card::HardDisk) => (note, note_left) = (NO_DRIVE, 240),
+                // SmartPort 가 없는 //c 첫 판 따위는 하드를 못 쓴다
+                Some(Act::Browse(d)) if (menu::HARDS.contains(&d) || menu::VHDS.contains(&d)) && !on_gs && !apple.takes_hdd() => (note, note_left) = ("이 기종은 하드 디스크를 쓸 수 없습니다", 240),
                 // 단축키로 왔지만 카드나 드라이브가 없음
                 Some(Act::Browse(d)) if menu::drive_of(d).is_some_and(|d| !cfg.slots.has_drive(cfg.system, d)) => (note, note_left) = (NO_DRIVE, 240),
                 Some(Act::NextDisk(d)) if !cfg.slots.has_drive(cfg.system, usize::from(d)) => (note, note_left) = (NO_DRIVE, 240),
@@ -897,6 +1052,14 @@ fn run(t: &BspToken) -> Option<()> {
                         media.opened_by(keys::F3 + sel as u8);
                     }
                 }
+                Some(Act::Browse(d)) if fonts.is_some() && (menu::HARDS.contains(&d) || menu::VHDS.contains(&d)) => match usb.as_mut() {
+                    Some(u) => {
+                        let virt = menu::VHDS.contains(&d);
+                        let unit = usize::from(d - if virt { menu::VHDS[0] } else { menu::HARDS[0] });
+                        hd_pick.open(&mut files, u, unit, virt);
+                    }
+                    None => (note, note_left) = (NO_USB, 240),
+                },
                 Some(Act::Browse(d)) => match usb.as_mut() {
                     Some(u) if fonts.is_some() => {
                         if let Some(unit) = menu::DISKS_35.iter().position(|&x| x == d) {
@@ -939,7 +1102,7 @@ fn run(t: &BspToken) -> Option<()> {
                     }
                     _ => (note, note_left) = (NO_USB, 240),
                 },
-                Some(a @ (Act::Pick(..) | Act::Insert(..) | Act::Recent(..) | Act::NextDisk(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad)) => {
+                Some(a @ (Act::Pick(..) | Act::Insert(..) | Act::Recent(..) | Act::NextDisk(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad | Act::Resume)) => {
                     let said = match usb.as_mut() {
                         None => NO_USB_SAVE,
                         Some(u) => {
@@ -964,7 +1127,7 @@ fn run(t: &BspToken) -> Option<()> {
                                             Err(_) => "붙여넣기: 파일을 읽지 못했습니다",
                                         }
                                     }
-                                    Some(name) if menu::DISKS_35.contains(&d) => d35.insert(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), usize::from(d - menu::DISKS_35[0]), name),
+                                    Some(name) if menu::DISKS_35.contains(&d) => d35.insert(t, &mut files, u, gs::drives(&mut apple, &mut gs, on_gs), usize::from(d - menu::DISKS_35[0]), name),
                                     _ => "",
                                 },
                                 Act::Insert(..) | Act::Recent(..) | Act::NextDisk(_) => {
@@ -983,7 +1146,7 @@ fn run(t: &BspToken) -> Option<()> {
                                     let on = gs::drives(&mut apple, &mut gs, on_gs);
                                     let old = disks.names;
                                     let said = match name {
-                                        Some(name) if is_hard => hard.insert(&mut files, u, on, at, name),
+                                        Some(name) if is_hard => hard.insert(t, &mut files, u, on, at, name),
                                         Some(name) => disks.insert(&mut files, u, on, at, name),
                                         None => disks.next(&mut files, u, on, at),
                                     };
@@ -1014,16 +1177,16 @@ fn run(t: &BspToken) -> Option<()> {
                                         }
                                     }
                                 }
-                                Act::QuickLoad => {
-                                    load = Name::new(statefile::QUICK);
+                                Act::QuickLoad | Act::Resume => {
+                                    load = Name::new(if a == Act::Resume { statefile::AUTO } else { statefile::QUICK });
                                     ""
                                 }
                                 _ => match gs.as_mut() {
                                     Some(g) if on_gs => {
                                         sound.quiet();
-                                        gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, a == Act::QuickSave)
+                                        gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, (a == Act::QuickSave).then_some(statefile::QUICK))
                                     }
-                                    _ => store.save_state(&mut files, u, &mut disks, &mut apple, cfg.speed, a == Act::QuickSave),
+                                    _ => store.save_state(&mut files, u, &mut disks, &mut apple, cfg.speed, (a == Act::QuickSave).then_some(statefile::QUICK)),
                                 },
                             };
                             match load {
@@ -1031,13 +1194,22 @@ fn run(t: &BspToken) -> Option<()> {
                                     let (said, speed) = match gs.as_mut() {
                                         Some(g) if on_gs => {
                                             sound.quiet();
-                                            gsstate::load(&mut files, u, &mut disks, &mut hard, g, name.as_str())
+                                            gsstate::load(t, &mut files, u, &mut disks, &mut hard, g, name.as_str())
                                         }
                                         _ => store.load_state(&mut files, u, &mut disks, &mut hard, &mut apple, name.as_str()),
                                     };
                                     if !on_gs {
                                         cfg.slots = *apple.slots();
                                     }
+                                    // 이어 켜기: 남긴 것이 없으면 조용히, 썼으면 비운다
+                                    let said = match (a, speed) {
+                                        (Act::Resume, None) => "",
+                                        (Act::Resume, Some(_)) => {
+                                            store::Store::spend_state(&mut files, u, cfg.system);
+                                            "지난번 상태로 켰습니다"
+                                        }
+                                        _ => said,
+                                    };
                                     if let Some(s) = speed {
                                         hush_midi(&mut synth, &cfg, panel.playing(), on_gs, Some(&mut *u));
                                         pasting.stop();
@@ -1072,9 +1244,14 @@ fn run(t: &BspToken) -> Option<()> {
                 Some(Act::Protect(d)) => {
                     let d = usize::from(d);
                     disks.protect[d] = !disks.protect[d];
-                    gs::drives(&mut apple, &mut gs, on_gs).set_write_protect(d, disks.protect[d]);
+                    gs::drives(&mut apple, &mut gs, on_gs).set_write_protect(d, disks.protect[d] || disks.locked(d));
                 }
-                Some(Act::EjectHard(u)) => hard.eject(gs::drives(&mut apple, &mut gs, on_gs), usize::from(u)),
+                Some(Act::EjectHard(u)) => {
+                    if let Some(s) = usb.as_mut() {
+                        hard.flush(&mut files, s, usize::from(u));
+                    }
+                    hard.eject(gs::drives(&mut apple, &mut gs, on_gs), usize::from(u));
+                }
                 Some(Act::ProtectHard(u)) => {
                     let u = usize::from(u);
                     hard.set_protect(gs::drives(&mut apple, &mut gs, on_gs), u, !hard.protect[u]);
@@ -1105,10 +1282,18 @@ fn run(t: &BspToken) -> Option<()> {
                             g.flush(&mut files, u);
                         }
                         if let Some(u) = usb.as_mut() {
+                            if cfg.keep_state {
+                                sound.quiet();
+                                let _ = match gs.as_mut() {
+                                    Some(g) if on_gs => gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, Some(statefile::AUTO)),
+                                    _ => store.save_state(&mut files, u, &mut disks, &mut apple, cfg.speed, Some(statefile::AUTO)),
+                                };
+                            }
                             (cfg.protect, cfg.disk) = (disks.protect, disks.names);
                             (cfg.hdd_protect, cfg.hdd) = (hard.protect, hard.names());
                             (cfg.d35_protect, cfg.d35) = (d35.protect, d35.names());
                             store.save_config(&mut files, u, cfg);
+                            hard.flush_all(&mut files, u);
                             for d in 0..4 {
                                 disks.eject(&mut files, Some(&mut *u), gs::drives(&mut apple, &mut gs, on_gs), d);
                                 // 플로피는 4대, 하드와 3.5 는 2대
@@ -1124,6 +1309,9 @@ fn run(t: &BspToken) -> Option<()> {
                         devlog::stage(&mut files, usb.as_mut(), format_args!("machine: saved and ejected, applying rom"));
                         cfg.system = s;
                         cfg.slots = Slots::recommended(s);
+                        // 앞 기종에서 고른 "이번만 먼저 부팅"과 믹서 채널은 버린다
+                        boot_order = None;
+                        mixer_win.close();
                         on_gs = s == System::Gs && gs.is_some();
                         if !on_gs {
                             roms.apply(s, &mut apple);
@@ -1131,7 +1319,7 @@ fn run(t: &BspToken) -> Option<()> {
                         if let Some(u) = usb.as_mut() {
                             store.load_machine(&mut files, u, &mut cfg);
                             set_slots(&mut apple, &mut gs, on_gs, cfg.slots);
-                            if !disks.restore(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) | !hard.restore(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) | !d35.restore(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) {
+                            if !disks.restore(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) | !hard.restore(t, &mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) | !d35.restore(t, &mut files, u, gs::drives(&mut apple, &mut gs, on_gs), &cfg) {
                                 (note, note_left) = ("지난번 디스크를 넣지 못했습니다", 240);
                             }
                             (cfg.protect, cfg.disk) = (disks.protect, disks.names);
@@ -1152,6 +1340,7 @@ fn run(t: &BspToken) -> Option<()> {
                         }
                         pasting.stop();
                         (paused, status_screen) = (false, false);
+                        resume = cfg.keep_state;
                         diag_note(format_args!("menu: machine {}", machines::info(s).name));
                         // [오류 기록]
                         #[cfg(feature = "diag")]
@@ -1165,6 +1354,9 @@ fn run(t: &BspToken) -> Option<()> {
                 Some(Act::Plug(slots)) => {
                     // 뺀 드라이브의 디스크는 저장하고 꺼낸다
                     let mut kept = "";
+                    if let Some(u) = usb.as_mut() {
+                        hard.flush_all(&mut files, u);
+                    }
                     for d in 0..4 {
                         if !slots.has_drive(cfg.system, d) && kept.is_empty() {
                             kept = disks.eject(&mut files, usb.as_mut(), gs::drives(&mut apple, &mut gs, on_gs), d);
@@ -1176,6 +1368,7 @@ fn run(t: &BspToken) -> Option<()> {
                     if kept.is_empty() {
                         hush_midi(&mut synth, &cfg, panel.playing(), on_gs, usb.as_mut());
                         cfg.slots = slots;
+                        mixer_win.close();
                         set_slots(&mut apple, &mut gs, on_gs, slots);
                         match gs.as_mut() {
                             Some(g) if on_gs => g.iigs.power_on(),
@@ -1239,6 +1432,48 @@ fn run(t: &BspToken) -> Option<()> {
                     pasting.stop();
                     (note, note_left) = ("붙여넣기를 멈췄습니다", 240);
                 }
+                Some(Act::LoadSlots) => {}
+                Some(Act::Debugger) if on_gs => (note, note_left) = ("디버거는 IIgs 를 아직 지원하지 않습니다", 240),
+                Some(Act::Debugger) => {
+                    debug_was_paused = paused;
+                    (paused, status_screen) = (true, false);
+                    debug.open(&mut apple);
+                }
+                Some(Act::SaveSlots) => {
+                    let said = usb.as_mut().map_or(NO_USB_SAVE, |u| store.save_slots(&mut files, u, cfg));
+                    (note, note_left) = (said, 240);
+                    next = hal::time::tsc() + frame;
+                }
+                // 위에서 넣기로 바꿨거나 안내를 냄
+                Some(Act::NewHard(_)) => {}
+                Some(Act::SwapDisks) => {
+                    let said = match usb.as_mut() {
+                        None => NO_USB_SAVE,
+                        Some(u) => {
+                            let said = disks.swap(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs));
+                            for name in disks.names.into_iter().flatten() {
+                                pick.forget(0, name);
+                            }
+                            said
+                        }
+                    };
+                    (note, note_left) = (said, 240);
+                    next = hal::time::tsc() + frame;
+                }
+                Some(Act::SaveText) => {
+                    let mut text = [0; 2048];
+                    let n = match gs.as_ref() {
+                        Some(g) if on_gs => g.iigs.screen_text(&mut text),
+                        _ => apple.screen_text(&mut text),
+                    };
+                    let said = match usb.as_mut() {
+                        _ if n == 0 => "글자 화면이 아닙니다",
+                        Some(u) => store.save_text(&mut files, u, &text[..n]),
+                        None => NO_USB_SAVE,
+                    };
+                    (note, note_left) = (said, 240);
+                    next = hal::time::tsc() + frame;
+                }
                 Some(Act::Screenshot) => {
                     let said = match (usb.as_mut(), gs.as_mut()) {
                         (Some(u), Some(g)) if on_gs => {
@@ -1291,6 +1526,7 @@ fn run(t: &BspToken) -> Option<()> {
                 Some(Act::VolUp) => (cfg.volume, cfg.muted, beep) = ((cfg.volume + 10).min(100), false, 4),
                 Some(Act::VolDown) => (cfg.volume, cfg.muted, beep) = (cfg.volume.saturating_sub(10), false, 4),
                 Some(Act::Mute) => cfg.muted = !cfg.muted,
+                Some(Act::DriveSound) => cfg.drive_sound = !cfg.drive_sound,
                 Some(Act::Pause) => paused = !paused,
                 Some(a @ (Act::Reset | Act::PowerCycle)) => {
                     if a == Act::PowerCycle {
@@ -1341,8 +1577,13 @@ fn run(t: &BspToken) -> Option<()> {
                     apple.set_mono(m != Monitor::Color);
                 }
                 Some(Act::Scanlines) => cfg.scanlines = !cfg.scanlines,
-                Some(Act::StatusScreen) => (status_screen, cpu_view) = (!status_screen, false),
-                Some(Act::CpuView) => (cpu_view, status_screen) = (!cpu_view && fonts.is_some(), false),
+                Some(Act::Mask) => cfg.mask = !cfg.mask,
+                Some(Act::StatusScreen) => status_screen = !status_screen,
+                Some(Act::CpuView) if fonts.is_some() => (status_screen, redraw) = { menus.toggle_cpu(); (false, true) },
+                Some(Act::KeepState) => {
+                    cfg.keep_state = !cfg.keep_state;
+                    (note, note_left) = (if cfg.keep_state { "끄거나 다시 시작할 때 상태를 저장합니다" } else { "상태 저장을 껐습니다" }, 180);
+                }
                 Some(Act::FloppyFirst) => (cfg.floppy_first, boot_order) = (!cfg.floppy_first, None),
                 Some(Act::Joystick(j)) => cfg.joystick = j,
                 Some(a @ (Act::UsbMouse | Act::AppleMouse(_))) => {
@@ -1365,7 +1606,7 @@ fn run(t: &BspToken) -> Option<()> {
                         save_log(t, u, tsc_hz);
                     }
                 }
-                Some(Act::KeyHelp | Act::About | Act::NewDisk(_) | Act::EditKeys | Act::UsbSize | Act::Configure) | None => {}
+                Some(Act::KeyHelp | Act::About | Act::NewDisk(_) | Act::EditKeys | Act::UsbSize | Act::Configure | Act::System | Act::CpuView) | None => {}
             }
             if act.is_some() {
                 redraw = true;
@@ -1380,7 +1621,8 @@ fn run(t: &BspToken) -> Option<()> {
             apple.key_up();
         }
         // Apple 을 돌린다. 메뉴가 열려 있거나 멈춤이면 선다. 소리는 마지막 프레임 것
-        let running = !paused && !menus.open;
+        // 메뉴나 창이 떠 있어도 Apple 은 계속 돈다 (키는 메뉴가 받음). 멈춤은 부팅 - 멈춤으로
+        let running = !paused;
         let mut samples = 800;
         // MIDI 음원: 카드를 꽂았거나 믹서가 열려 있을 때. 합성(일꾼)과 Apple(이 코어)을 함께 돌린다
         let midi_card = midi_slot(on_gs, &cfg);
@@ -1483,6 +1725,13 @@ fn run(t: &BspToken) -> Option<()> {
             }
         }
         synth_n = samples;
+        if cfg.drive_sound && running {
+            let (on, steps) = match gs.as_ref() {
+                Some(g) if on_gs => (g.iigs.disk_active() != 0, g.iigs.disk_steps()),
+                _ => (apple.disk_active() != 0, apple.disk_steps()),
+            };
+            drive_sound.add(on, steps, &mut sound_buf[..samples]);
+        }
         if beep > 0 {
             beep -= 1;
             for s in &mut sound_buf[..samples] {
@@ -1560,6 +1809,7 @@ fn run(t: &BspToken) -> Option<()> {
         if n % 60 == 59 {
             hal::uefi::usbkbd::scan(t); // 새로 꽂힌 USB 키보드
         }
+        let cpu_view = menus.showing_cpu();
         let fresh = stats.tick(t, cpu_view, usb.is_some());
         // 그리기: 진단 화면은 1초에 10번, CPU 상태 보기는 1초에 한 번, Apple 화면은 바뀌었을 때만 그 자리를
         let mix = |h: u64, v: u64| (h ^ v).wrapping_mul(0x100_0000_01B3);
@@ -1570,8 +1820,8 @@ fn run(t: &BspToken) -> Option<()> {
             }
             _ => apple.frame().as_chunks::<8>().0.iter().fold(0, |h, b| mix(h, u64::from_le_bytes(*b))),
         };
-        let full = redraw || wlan.is_open() || panel.is_open() || input.is_open() || mixer_win.is_open() || (cpu_view && fresh) || (status_screen && n.is_multiple_of(6)) || ((note_left > 0 || tapes.visible()) && print != shown);
-        if full || (!status_screen && !cpu_view && !menus.open && print != shown) {
+        let full = redraw || wlan.is_open() || debug.is_open() || help.is_some() || panel.is_open() || input.is_open() || mixer_win.is_open() || (cpu_view && fresh) || (status_screen && n.is_multiple_of(6)) || ((note_left > 0 || tapes.visible() || (menus.open && !status_screen)) && print != shown);
+        if full || (!status_screen && !menus.open && print != shown) {
             if status_screen {
                 draw(&mut c, &status, &sound.line(), usb.as_ref(), &typed, last_key, &cfg.hotkeys);
             } else {
@@ -1579,8 +1829,8 @@ fn run(t: &BspToken) -> Option<()> {
                     c.rect(0, 0, c.w, c.h, BLACK);
                 }
                 match gs.as_ref() {
-                    Some(g) if on_gs => screen::draw_rgb(&mut c, g.screen, SCREEN_W, SCREEN_H, cfg.monitor, cfg.scanlines),
-                    _ => screen::draw(&mut c, apple.frame(), cfg.monitor, cfg.scanlines),
+                    Some(g) if on_gs => screen::draw_rgb(&mut c, g.screen, SCREEN_W, SCREEN_H, cfg.monitor, cfg.scanlines, cfg.mask),
+                    _ => screen::draw(&mut c, apple.frame(), cfg.monitor, cfg.scanlines, cfg.mask),
                 }
                 shown = print;
             }
@@ -1605,11 +1855,13 @@ fn run(t: &BspToken) -> Option<()> {
                         can_save: usb.is_some(),
                         volume: cfg.volume,
                         muted: cfg.muted,
+                        drive_sound: cfg.drive_sound,
                         level,
                         paused,
                         speed: cfg.speed,
                         monitor: cfg.monitor,
                         scanlines: cfg.scanlines,
+                        mask: cfg.mask,
                         remember: cfg.remember,
                         pasting: pasting.active(),
                         system: cfg.system,
@@ -1629,17 +1881,14 @@ fn run(t: &BspToken) -> Option<()> {
                         files: disks.list.names(),
                         recent: Some(&store.recent),
                         floppy_first: cfg.floppy_first,
+                        keep_state: cfg.keep_state,
                         joystick: cfg.joystick,
                         usb_mouse: cfg.usb_mouse,
                         apple_mouse: cfg.apple_mouse,
                         recording: rec.on(),
-                        cpu_view,
                         hotkeys: cfg.hotkeys,
                         room: found.room,
                     };
-                    if cpu_view && !menus.open {
-                        sysview::draw(&mut c, f, &stats.info(&apple, gs.as_ref().filter(|_| on_gs).map(|g| &g.iigs), paused, usb.is_some()));
-                    }
                     if panel.is_open() {
                         let (w, h) = (c.w, c.h);
                         panel.draw(&mut c.px[..], w, h, &mut synth, machines::info(cfg.system).name);
@@ -1659,8 +1908,19 @@ fn run(t: &BspToken) -> Option<()> {
                         wlan.draw(&mut c.px[..], w, h);
                     }
                     menu::draw(&mut c, f, &menus, &view);
+                    if debug.is_open() {
+                        debug.draw(&mut c, f);
+                    }
+                    if cpu_view {
+                        sysview::draw(&mut c, f, &stats.info(&apple, gs.as_ref().filter(|_| on_gs).map(|g| &g.iigs), paused, usb.is_some()));
+                    }
                     if media.is_open() && !pick.is_open() {
+                        media.set_behind(hd_pick.is_open());
                         media.draw(&mut c, f, &anim);
+                        if hd_pick.is_open() {
+                            let (w, h) = (c.w as u32, c.h as u32);
+                            hd_pick.draw(&mut a2_midiwin::overlay::Canvas { buf: &mut c.px[..], w, h, bgr: true });
+                        }
                     } else if anim.active() {
                         anim.draw(&mut c, f);
                     } else if pick.is_open() {
@@ -1672,6 +1932,9 @@ fn run(t: &BspToken) -> Option<()> {
                     }
                     if note_left > 0 {
                         menu::toast(&mut c, f, note);
+                    }
+                    if let Some(topic) = help {
+                        a2_shell::helpwin::draw(&mut c, f, topic);
                     }
                     // 녹화 중 표시 (파일에는 안 담김)
                     if rec.on() && !rec_stop {
@@ -1685,9 +1948,11 @@ fn run(t: &BspToken) -> Option<()> {
                 gop.blt(t, c.px, m.w, (x as u32, y as u32, (x + sw) as u32, (y + sh) as u32));
             }
             redraw = false;
-        } else if let Some(f) = &fonts {
-            // 떠 있는 창만 그 자리에 다시 (뒤의 Apple 은 서 있어 그대로다)
-            let area = if media.is_open() && !pick.is_open() && media_moving {
+        } else if let Some(f) = &fonts
+            && help.is_none()
+        {
+            // 떠 있는 창만 그 자리에 다시 (뒤의 Apple 화면이 그대로일 때)
+            let area = if media.is_open() && !pick.is_open() && !hd_pick.is_open() && media_moving {
                 Some(media.draw(&mut c, f, &anim))
             } else if anim.active() {
                 Some(anim.draw(&mut c, f))
@@ -1710,14 +1975,21 @@ fn run(t: &BspToken) -> Option<()> {
         }
         n = n.wrapping_add(1);
         let rest = hal::time::tsc();
-        while hal::time::tsc() < next {
+        loop {
+            let left = next.saturating_sub(hal::time::tsc());
+            if left == 0 {
+                break;
+            }
             // 남는 시간에 고르기 화면이 읽을 것을 받는다
+            let mut slice = tsc_hz / 1000;
             if pick.is_open()
                 && let Some(u) = usb.as_mut()
             {
                 pick_new |= scan::step(&mut pick, &mut files, u);
+                slice /= 10;
             }
-            core::hint::spin_loop();
+            // 다음 장까지 코어를 재운다 (헛돌면 최고 클럭으로 돌아 팬이 돈다). 못 재우는 CPU 는 PAUSE
+            hal::cpu::nap(u32::try_from(left.min(slice)).unwrap_or(u32::MAX));
         }
         stats.idle(hal::time::tsc() - rest);
         next = (next + frame).max(hal::time::tsc());
@@ -1732,7 +2004,15 @@ fn run(t: &BspToken) -> Option<()> {
         if rec.on() {
             let _ = rec.save(&mut files, u);
         }
+        if cfg.keep_state {
+            let said = match gs.as_mut() {
+                Some(g) if on_gs => gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, Some(statefile::AUTO)),
+                _ => store.save_state(&mut files, u, &mut disks, &mut apple, cfg.speed, Some(statefile::AUTO)),
+            };
+            diag_note(format_args!("state: keep at exit - {said}"));
+        }
         store.save_config(&mut files, u, cfg);
+        hard.flush_all(&mut files, u);
         store.save_recent(&mut files, u, None);
         tapes.close(&mut files, u);
         printer.flush(&mut files, u);

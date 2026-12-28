@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 새 5.25인치 디스크 이미지 (140 KB). X86APPLEII 2.9.11 `kernel/fe_state.inc` 의 `nd_make_dos`·`nd_make_prodos` 를 옮김.
 
 use a2_core::nib::DSK_SIZE;
@@ -95,6 +95,34 @@ fn prodos(img: &mut [u8], name: &str) {
     }
 }
 
+/// 새 하드 이미지의 블록 수 (10 MB)
+pub const HARD_BLOCKS: usize = 20480;
+
+/// 빈 ProDOS 하드의 앞부분을 `img` 에 만든다 (나머지 블록은 모두 0 으로 쓴다). `img` 는 16 KB 이상
+pub fn hard_head(name: &str, img: &mut [u8]) -> bool {
+    const MAPS: usize = HARD_BLOCKS.div_ceil(4096);
+    if img.len() < (6 + MAPS) * 512 {
+        return false;
+    }
+    img.fill(0);
+    put_boot(img);
+    for bl in 2..=5 {
+        let d = &mut img[bl * 512..];
+        d[0] = if bl > 2 { bl as u8 - 1 } else { 0 };
+        d[2] = if bl < 5 { bl as u8 + 1 } else { 0 };
+    }
+    let (vol, n) = volume_name(name);
+    let e = &mut img[2 * 512 + 4..];
+    e[0] = 0xF0 | n as u8;
+    e[1..1 + n].copy_from_slice(&vol[..n]);
+    (e[0x1E], e[0x1F], e[0x20], e[0x23]) = (0xC3, 0x27, 0x0D, 6);
+    e[0x25..0x27].copy_from_slice(&(HARD_BLOCKS as u16).to_le_bytes());
+    for bl in 6 + MAPS..HARD_BLOCKS {
+        img[6 * 512 + (bl >> 3)] |= 0x80 >> (bl & 7);
+    }
+    true
+}
+
 /// `img`(140 KB) 에 만든다. `name` 은 확장자 없는 이름. 크기가 다르면 `false`
 pub fn make(kind: Kind, name: &str, img: &mut [u8]) -> bool {
     if img.len() != DSK_SIZE {
@@ -114,6 +142,19 @@ mod tests {
     use super::*;
 
     /// `A2_NEWDISK=폴더` 를 주면 이미지를 파일로 남긴다 (C 판과 대조용)
+    #[test]
+    fn blank_hard_volume() {
+        let mut img = vec![0xAA; 16 * 1024];
+        assert!(hard_head("newhard", &mut img));
+        assert_eq!(&img[1028..1028 + 8], b"\xF7NEWHARD");
+        assert_eq!(u16::from_le_bytes([img[1028 + 0x25], img[1028 + 0x26]]), 20480);
+        // 블록 0~10 은 씀, 11 부터 빔
+        assert_eq!((img[3072], img[3073]), (0x00, 0x1F));
+        // 비트맵의 마지막 블록 끝: 20480 블록까지만
+        assert_eq!((img[3072 + 2559], img[3072 + 2560]), (0xFF, 0));
+        assert!(!hard_head("x", &mut img[..3000]));
+    }
+
     #[test]
     fn three_kinds() {
         let mut img = vec![0xAA; DSK_SIZE];

@@ -930,6 +930,17 @@ impl<'a> Iigs<'a> {
         }
     }
 
+    /// 지금 글자 화면의 글. Super Hi-Res 나 그림만 있는 화면이면 0
+    pub fn screen_text(&self, out: &mut [u8]) -> usize {
+        let b = &self.board;
+        if b.newvideo & 0x80 != 0 {
+            return 0;
+        }
+        let mode = video::Mode { text: b.text, mixed: b.mixed, page2: b.page2, iie: true, col80: b.col80, altchar: b.altchar, s80store: b.store80, ..video::Mode::default() };
+        let (ram, aux) = b.slow.split_at(0x10000);
+        video::text(&video::Source { ram, aux, charrom: &[0; 2048], vidrom: &self.vidrom }, mode, out)
+    }
+
     /// 지금 CPU 클록 (kHz): 속도 레지스터와 도는 모터에 따라 2.8 또는 1.02 MHz
     pub fn clock_khz(&self) -> u32 {
         if self.board.fast_mode() { 2864 } else { 1023 }
@@ -1032,8 +1043,18 @@ impl<'a> Iigs<'a> {
         self.board.disk.save(drive, out)
     }
 
+    /// `.woz` 처럼 원래 파일에 덧써야 하는 디스크면 그 파일 길이
+    pub fn disk_patch_len(&self, drive: usize) -> Option<usize> {
+        self.board.disk.patch_len(drive)
+    }
+
     pub fn disk_saved(&mut self, drive: usize) {
         self.board.disk.d[drive & 1].dirty = false;
+    }
+
+    /// 5.25 드라이브의 머리가 움직인 횟수
+    pub fn disk_steps(&self) -> u32 {
+        self.board.disk.steps
     }
 
     /// 모터가 도는 5.25 드라이브 (비트 0 = 드라이브 1)

@@ -3,6 +3,11 @@
 //! X86APPLEII 2.9.11 `paste_feed` 를 옮김.
 
 pub const DIR: &str = "TEXT";
+
+/// `SCREENnnnn.TXT` 다음 번호. 다른 이름이면 1
+pub fn next_screen(name: &str) -> u16 {
+    name.get(..6).filter(|p| p.eq_ignore_ascii_case("SCREEN")).and_then(|_| name.get(6..10)).and_then(|d| d.parse::<u16>().ok()).map_or(1, |n| n + 1)
+}
 /// 읽는 파일의 한도 (C 판과 같음. 긴 것은 앞부분만)
 pub const MAX: usize = 32768;
 

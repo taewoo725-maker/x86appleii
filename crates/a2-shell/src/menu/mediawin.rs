@@ -70,6 +70,8 @@ pub struct MediaWin {
     /// 하드 디스크가 들어가거나 나오는 움직임
     fly: Option<Fly>,
     note: &'static str,
+    /// 단축키로 열었으면 그 키: 연 뒤 바로 다시 누르면 닫힘
+    opener: Option<u8>,
 }
 
 impl Default for MediaWin {
@@ -85,7 +87,7 @@ fn ease(t: u64, len: u64) -> usize {
 
 impl MediaWin {
     pub const fn new() -> Self {
-        Self { kind: None, sel: 0, units: Units { names: [None; 2], protect: [false; 2] }, recent: [None; RECENT], dd: None, fly: None, note: "" }
+        Self { kind: None, sel: 0, units: Units { names: [None; 2], protect: [false; 2] }, recent: [None; RECENT], dd: None, fly: None, note: "", opener: None }
     }
 
     pub fn is_open(&self) -> bool {
@@ -106,6 +108,11 @@ impl MediaWin {
 
     pub fn close(&mut self) {
         (self.kind, self.dd, self.fly) = (None, None, None);
+    }
+
+    /// 창을 연 단축키
+    pub fn opened_by(&mut self, key: u8) {
+        self.opener = Some(key);
     }
 
     /// 고른 칸의 최근 파일 (최근 것부터)
@@ -156,6 +163,10 @@ impl MediaWin {
         const RIGHT: u8 = 0x15;
         const ESC: u8 = 0x1B;
         self.note = "";
+        // 파일 고르기 창과 같이: 연 키를 다시 누르면 닫는다. 다른 키를 누른 뒤에는 F3·F4 가 제 일을 한다
+        if self.opener.take().is_some_and(|o| k == Key::Fn(o)) {
+            return Ev::Close;
+        }
         let place = self.sel as u8 + if kind == Kind::Hard { 2 } else { 0 };
         if let Some(d) = self.dd {
             match k {
@@ -379,6 +390,12 @@ mod tests {
         assert_eq!(w.key(Key::Ascii(b'\r')), Ev::Act(Act::Browse(HARDS[1])));
         assert_eq!(w.key(Key::Fn(keys::F5)), Ev::Run(false));
         assert_eq!(w.key(Key::Ascii(0x1B)), Ev::Close);
+        w.open(Kind::Disk, 1, units(None, Some("b.dsk")));
+        w.opened_by(keys::F4);
+        assert_eq!(w.key(Key::Fn(keys::F4)), Ev::Close, "연 키를 다시 누르면 꺼내지 않고 닫는다");
+        w.opened_by(keys::F4);
+        w.key(Key::Ascii(0x15));
+        assert_eq!(w.key(Key::Fn(keys::F4)), Ev::Act(Act::Eject(1)));
     }
 
     #[test]

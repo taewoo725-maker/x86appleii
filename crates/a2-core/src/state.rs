@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 상태 저장·불러오기: CPU, RAM, Language Card, 소프트 스위치, Disk II 컨트롤러를 바이트 묶음 하나로.
 //! 디스크 **내용** 은 넣지 않는다 (X86APPLEII C 판과 같음: 파일 경로만 남기고 파일에서 다시 넣는다).
 //! 그러므로 불러오기 전에 그때의 디스크를 먼저 넣고, 그다음 [`Machine::load_state`] 를 부른다.
@@ -25,8 +25,10 @@ pub const STATE_SIZE_LASER: usize = STATE_SIZE_LASER_ORIG + laser::RAM;
 /// 처음 구성이 아니면 뒤에 붙는 것: 표시, 슬롯 구성, 꽂힌 카드의 상태
 const SLOT_MAGIC: &[u8; 4] = b"SLT1";
 const SLOT_HEAD: usize = 4 + Slots::BYTES;
+/// 둘째 Disk II 카드의 상태 크기 (두 장을 꽂았을 때만 본체 상태에 더해짐)
+const DISK_B: usize = 17 + 2 * 24;
 /// 있을 수 있는 가장 큰 상태
-pub const STATE_MAX: usize = (if STATE_SIZE_LASER > STATE_SIZE_CP { STATE_SIZE_LASER } else { STATE_SIZE_CP }) + SLOT_HEAD + cards::STATE_MAX;
+pub const STATE_MAX: usize = (if STATE_SIZE_LASER > STATE_SIZE_CP { STATE_SIZE_LASER } else { STATE_SIZE_CP }) + DISK_B + SLOT_HEAD + cards::STATE_MAX;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StateError {
@@ -156,18 +158,25 @@ impl Machine {
 
     /// 슬롯 구성이 차지하는 크기. 처음 구성이면 예전 상태와 똑같은 모양이다
     fn slots_size(&self, slots: &Slots) -> usize {
-        if *slots == Slots::standard(self.system()) { 0 } else { SLOT_HEAD + Cards::state_size(slots) }
+        if *slots == Slots::standard(self.system()) { 0 } else { Self::second_disk(slots) + SLOT_HEAD + Cards::state_size(slots) }
     }
 
     /// 상태가 만들어진 때의 슬롯 구성 (구성이 없는 예전 상태는 처음 구성). 크기가 안 맞으면 `None`
     pub fn state_slots(&self, data: &[u8]) -> Option<Slots> {
-        let tail = data.get(self.base_size()..)?;
-        if tail.is_empty() {
+        if data.len() == self.base_size() {
             return Some(Slots::standard(self.system()));
         }
-        let (magic, rest) = tail.split_first_chunk::<4>()?;
-        let slots = Slots::from_bytes(rest.first_chunk()?, self.system())?;
-        (magic == SLOT_MAGIC && tail.len() == self.slots_size(&slots)).then_some(slots)
+        // 둘째 Disk II 카드가 있으면 구성 표시가 그 상태만큼 뒤에 있다
+        [0, DISK_B].into_iter().find_map(|extra| {
+            let tail = data.get(self.base_size() + extra..)?;
+            let (magic, rest) = tail.split_first_chunk::<4>()?;
+            let slots = Slots::from_bytes(rest.first_chunk()?, self.system())?;
+            (magic == SLOT_MAGIC && Self::second_disk(&slots) == extra && extra + tail.len() == self.slots_size(&slots)).then_some(slots)
+        })
+    }
+
+    fn second_disk(slots: &Slots) -> usize {
+        if slots.count(crate::slots::Card::DiskII) == 2 { DISK_B } else { 0 }
     }
 
     /// 구성에 매이지 않는 부분의 크기
@@ -334,5 +343,24 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn two_disk_cards_save_and_load() {
+        use crate::slots::{Card, Place, Slots};
+        let mut m = booted();
+        m.set_system(System::E);
+        let mut slots = Slots::standard(System::E);
+        assert!(slots.plug(System::E, Place::Slot(5), Card::DiskII));
+        assert_eq!(slots.count(Card::DiskII), 2);
+        m.set_slots(slots);
+        let mut a = vec![0; STATE_MAX];
+        let n = m.save_state(&mut a).expect("저장");
+        assert_eq!(n, m.state_size());
+        m.set_slots(Slots::standard(System::E));
+        m.load_state(&a[..n]).expect("불러오기");
+        assert_eq!(*m.slots(), slots);
+        let mut b = vec![0; STATE_MAX];
+        assert_eq!(m.save_state(&mut b), Some(n));
     }
 }

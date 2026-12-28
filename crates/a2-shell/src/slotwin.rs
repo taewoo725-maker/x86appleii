@@ -178,7 +178,7 @@ fn about(system: System, c: Card) -> &'static str {
         Card::Sam => "말하는 프로그램의 8 비트 소리 출력",
         Card::Grappler => "글은 PRINTER 폴더에, Ctrl-I G 는 그림(PNG)으로",
         Card::Midi => "Passport 방식. USB MIDI 장치로 주고받습니다",
-        Card::Uthernet => "유선·무선랜으로 TCP·UDP (MACRAW 는 안 됨)",
+        Card::Uthernet => "유선랜으로 TCP·UDP (MACRAW 는 안 됨)",
         Card::Ext80 => "80칸 화면과 보조 메모리 64 KB",
         Card::RamWorks => "80칸 화면과 보조 메모리 1 MB",
     }

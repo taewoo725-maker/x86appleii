@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 디스크 파일 — USB 의 `DISKS` 폴더에서 읽고, 바뀐 내용을 원래 형식으로 되돌려 쓴다.
 
 use crate::files::Files;
@@ -43,6 +43,10 @@ impl Disks {
 
     /// 파일을 드라이브에 넣는다. 먼저 있던 디스크의 바뀐 내용은 저장한다
     pub fn insert(&mut self, files: &mut Files, st: &mut Storage, apple: &mut dyn Drives, drive: usize, name: Name) -> Note {
+        // 같은 파일이 두 드라이브에 들면 저장할 때 서로 덮어쓴다
+        if self.names.iter().enumerate().any(|(d, n)| d != drive && n.is_some_and(|n| n.as_str().eq_ignore_ascii_case(name.as_str()))) {
+            return "다른 드라이브에 든 파일입니다";
+        }
         if apple.disk_dirty(drive) && !self.save(files, st, apple, drive) {
             return "저장하지 못한 내용이 있어 바꾸지 않았습니다";
         }

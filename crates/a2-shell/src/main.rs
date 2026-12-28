@@ -435,6 +435,10 @@ fn run(t: &BspToken) -> Option<()> {
     let mut player_mix = a2_midi::rack::Dev::new(a2_midi::rack::NONE);
     // Uthernet 카드의 통신 (랜·무선랜이 켜졌을 때만)
     let mut lan = usb.as_mut().and_then(|u| u.take_net());
+    // IO 코어는 켜라고 알리기 전에는 랜을 꺼 둔다. 무선은 잇는 설정이 없어 켜지 않는다
+    if lan.is_some() {
+        io_boot::NetProxy::set_switches(true, false);
+    }
     // 시계 카드: 켤 때 읽은 PC 시각에 TSC 를 더한다
     let (clock_base, clock_from) = (hal::uefi::get_time(t).map_or(0, gsnv::mac_seconds), hal::time::tsc());
     // 화면 아래 알림과 남은 프레임
@@ -694,7 +698,9 @@ fn run(t: &BspToken) -> Option<()> {
                     }
                 }
             } else if media.is_open() {
-                match media.key(*k) {
+                // Shift·Ctrl 과 함께 누른 F3·F4 는 창의 "다음 디스크"·"꺼내기"가 아니다
+                let modified = mods & (a2_shell::hotkeys::SHIFT | a2_shell::hotkeys::CTRL) != 0 && matches!(*k, Key::Fn(keys::F3 | keys::F4));
+                match if modified { Ev::None } else { media.key(*k) } {
                     Ev::None => {}
                     Ev::Close => {
                         media.close();
@@ -812,7 +818,7 @@ fn run(t: &BspToken) -> Option<()> {
             if act.is_some() {
                 let kept = gs::drives(&mut apple, &mut gs, on_gs).flush_35(&mut harddisk::Io { hd: &mut hard, d35: &mut d35, files: &mut files, st: usb.as_mut() });
                 let quit = matches!(act, Some(Act::Restart | Act::PowerOff)) && note == UNSAVED;
-                let loses = matches!(act, Some(Act::Restart | Act::PowerOff | Act::Machine(_) | Act::QuickLoad | Act::Eject35(_) | Act::Pick(..)));
+                let loses = matches!(act, Some(Act::Restart | Act::PowerOff | Act::GrowUsb | Act::Machine(_) | Act::QuickLoad | Act::Eject35(_) | Act::Pick(..)));
                 if !kept && loses && !quit {
                     (note, note_left, act, redraw) = (UNSAVED, 600, None, true);
                 }
@@ -820,8 +826,9 @@ fn run(t: &BspToken) -> Option<()> {
             match act {
                 Some(Act::GrowUsb) => {
                     // 저장이 다 되고 표를 남겼을 때만 다시 시작한다
-                    if !usb.as_mut().is_some_and(|u| disks.save_all(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs))) {
-                        (note, note_left) = ("디스크를 저장하지 못해 USB 를 넓히지 않습니다", 600);
+                    let saved = usb.as_mut().is_some_and(|u| disks.save_all(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs))) & tapes.save(&mut files, usb.as_mut(), &mut apple);
+                    if !saved {
+                        (note, note_left) = ("디스크나 테이프를 저장하지 못해 USB 를 넓히지 않습니다", 600);
                     } else if growio::request(t, &found) {
                         exit = Some(true);
                     } else {
@@ -853,6 +860,9 @@ fn run(t: &BspToken) -> Option<()> {
                         Kind::Disk => mediawin::Units { names: [disks.names[0], disks.names[1]], protect: [disks.protect[0], disks.protect[1]] },
                         Kind::Hard => mediawin::Units { names: hard.names(), protect: hard.protect },
                     });
+                    if !from_menu {
+                        media.opened_by(keys::F3 + sel as u8);
+                    }
                 }
                 Some(Act::Browse(d)) => match usb.as_mut() {
                     Some(u) if fonts.is_some() => {
@@ -1126,7 +1136,7 @@ fn run(t: &BspToken) -> Option<()> {
                         if !slots.has_drive(cfg.system, d) && kept.is_empty() {
                             kept = disks.eject(&mut files, usb.as_mut(), gs::drives(&mut apple, &mut gs, on_gs), d);
                         }
-                        if d < 2 && !slots.has(Card::HardDisk) {
+                        if d < 2 && !cfg.system.is_iic() && !slots.has(Card::HardDisk) {
                             hard.eject(gs::drives(&mut apple, &mut gs, on_gs), d);
                         }
                     }

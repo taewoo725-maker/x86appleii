@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 슬롯에 꽂힌 카드와 버스를 잇는다: `$C080~$C0FF`(장치), `$C100~$C7FF`(펌웨어), 보조 메모리의 뱅크, Z80 이 버스를 쥔 동안.
 //! 빈 슬롯은 떠 있는 버스로 읽힌다.
 
@@ -169,7 +169,9 @@ impl Hw {
     /// 자동 시작 ROM 이 하드 디스크 슬롯을 지나는 중이고 그 아래에 플로피가 기다리는지
     pub(super) fn floppy_waits(&self) -> bool {
         let slot = self.slots.find(Card::HardDisk).unwrap_or(0);
-        self.ram[0] == 0 && usize::from(self.ram[1]) == 0xC0 + slot && self.disk.d[0].loaded && self.slots.disk_slot().is_some_and(|d| d < slot)
+        // Laser 128 의 플로피는 카드가 아니라 슬롯 6 의 붙박이다
+        let floppy = self.slots.disk_slot().or_else(|| (self.slots.card[6] == Card::Builtin).then_some(6));
+        self.ram[0] == 0 && usize::from(self.ram[1]) == 0xC0 + slot && self.disk.d[0].loaded && floppy.is_some_and(|d| d < slot)
     }
 
     /// 시각에 따라 일하거나 버스를 가져가는 카드가 있는지 (명령마다 살펴야 함)
@@ -245,7 +247,9 @@ impl Machine {
         }
         match slots.find(Card::HardDisk) {
             Some(slot) => self.hw.hdd.plug(slot as u8),
-            None => self.hw.hdd = hdd::Card::new(),
+            // //c 의 하드 디스크는 카드가 아니라 SmartPort 라서 구성을 바꿔도 남는다
+            None if !self.hw.system.is_iic() => self.hw.hdd = hdd::Card::new(),
+            None => {}
         }
         if self.hw.system == super::System::Plus && !slots.has(Card::LanguageCard) && !slots.has(Card::Saturn) {
             self.hw.lc_read = false;
@@ -765,5 +769,16 @@ mod tests {
             m.hw.write(0xC098, 0xC1);
             assert_eq!(m.take_printed(0, &mut [0; 4]), 1);
         });
+    }
+
+    #[test]
+    fn iic_hard_disk_survives_a_slot_change() {
+        let mut m = Box::new(Machine::new());
+        m.set_system(System::CPlus);
+        assert!(m.insert_hdd(0, 280, false));
+        let mut slots = *m.slots();
+        assert!(slots.plug(System::CPlus, Place::Slot(1), Card::None));
+        m.set_slots(slots);
+        assert!(m.hw.hdd.units[0].is_some());
     }
 }

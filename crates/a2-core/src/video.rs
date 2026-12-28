@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-26
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! Apple ][+ 화면: 텍스트 40열, LoRes, HiRes(NTSC 근사 색), 혼합, 페이지 1/2. X86APPLEII 2.9.11 `src/video.c` 를 옮김.
 //!
 //! 출력은 560×192 색 번호(LoRes 16색). HiRes 화소 하나 = 2점, 텍스트·LoRes 한 칸 = 14점.
@@ -83,7 +83,7 @@ fn text40(s: &Source<'_>, m: Mode, y: usize, o: &mut [u8]) {
 
 /// 80열: 보조 바이트, 본 바이트 순서로 7점씩
 fn text80(s: &Source<'_>, m: Mode, y: usize, o: &mut [u8]) {
-    let base = text_base(y >> 3);
+    let base = text_base(y >> 3) + if m.shows_page2() { 0x400 } else { 0 };
     for (i, cell) in o.as_chunks_mut::<7>().0.iter_mut().enumerate() {
         let a = base + i / 2;
         let bits = iie_row(s.vidrom, m, if i & 1 == 0 { s.aux[a] } else { s.ram[a] }, y & 7);
@@ -108,7 +108,7 @@ fn dots_to_color(mono: bool, dots: &[u8], o: &mut [u8]) {
 
 /// 더블 LoRes: 80칸, 보조 칸 색은 한 비트 돌려 저장됨
 fn dlores(s: &Source<'_>, m: Mode, y: usize, o: &mut [u8]) {
-    let base = text_base(y >> 3);
+    let base = text_base(y >> 3) + if m.shows_page2() { 0x400 } else { 0 };
     let mut dots = [0u8; WIDTH];
     for (i, cell) in dots.as_chunks_mut::<7>().0.iter_mut().enumerate() {
         let a = base + i / 2;
@@ -126,7 +126,7 @@ fn dlores(s: &Source<'_>, m: Mode, y: usize, o: &mut [u8]) {
 
 /// 더블 HiRes: 보조 7비트, 본 7비트 순서로 560점
 fn dhires(s: &Source<'_>, m: Mode, y: usize, o: &mut [u8]) {
-    let base = hires_base(y);
+    let base = hires_base(y) + if m.shows_page2() { 0x2000 } else { 0 };
     let mut dots = [0u8; WIDTH];
     for (i, cell) in dots.as_chunks_mut::<7>().0.iter_mut().enumerate() {
         let a = base + i / 2;

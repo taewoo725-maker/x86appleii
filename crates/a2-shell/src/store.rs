@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! 설정 파일과 상태 파일을 USB 에 쓰고 읽는다. 형식은 라이브러리의 `config`·`statefile`.
 
 use crate::disks::{Disks, Note};
@@ -263,7 +263,7 @@ impl Store {
             && s != *apple.slots()
         {
             apple.set_slots(s);
-            if !s.has(Card::HardDisk) {
+            if !apple.system().is_iic() && !s.has(Card::HardDisk) {
                 (0..2).for_each(|u| hard.eject(apple, u));
             }
         }

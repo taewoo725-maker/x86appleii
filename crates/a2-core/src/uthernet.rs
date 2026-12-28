@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-28
 //! Uthernet II (WIZnet W5100). TCP·UDP 소켓 넷만 다룬다 — 실제 통신은 앱이 [`NetPort`] 로 대신한다.
 //! 프레임을 그대로 주고받는 MACRAW 방식은 없다 (그 방식을 쓰는 프로그램은 동작하지 않는다).
 //!
@@ -36,6 +36,7 @@ const TX: usize = 0x4000;
 const RX: usize = 0x6000;
 /// 한 번에 옮기는 크기
 const CHUNK: usize = 1460;
+const QUEUE: usize = 8;
 
 const OPEN: u8 = 0x01;
 const LISTEN: u8 = 0x02;
@@ -55,7 +56,9 @@ const UDP: u8 = 0x22;
 
 #[derive(Clone, Copy, Default)]
 struct Sock {
-    command: u8,
+    /// 아직 하지 않은 명령 (차례대로) 과 그때 `OPEN` 이 UDP 였는지. 게스트는 한 화면 안에 여럿을 낼 수 있다
+    queue: [(u8, bool); QUEUE],
+    queued: usize,
     handle: Option<u8>,
     udp: bool,
     /// 다음에 받아 적을 자리
@@ -75,7 +78,7 @@ const fn base(n: usize) -> usize {
 
 impl Uthernet {
     pub const fn new() -> Self {
-        Self { mem: [0; SIZE], mode: 0, addr: 0, sock: [Sock { command: 0, handle: None, udp: false, rx_wr: 0 }; SOCKETS] }
+        Self { mem: [0; SIZE], mode: 0, addr: 0, sock: [Sock { queue: [(0, false); QUEUE], queued: 0, handle: None, udp: false, rx_wr: 0 }; SOCKETS] }
     }
 
     pub fn reset(&mut self) {
@@ -84,7 +87,7 @@ impl Uthernet {
         (self.mode, self.addr) = (0, 0);
         // 열린 연결은 다음 `service` 에서 닫는다
         for s in &mut self.sock {
-            s.command = CLOSE;
+            (s.queue[0], s.queued) = ((CLOSE, false), 1);
             s.rx_wr = 0;
         }
     }
@@ -133,7 +136,6 @@ impl Uthernet {
         self.mem[at] = v;
         if (0x400..0x800).contains(&at) && at & 0xFF == 1 {
             let n = (at - 0x400) >> 8;
-            self.sock[n].command = v;
             // 명령은 받아들인 것으로 읽힌다
             self.mem[at] = 0;
             let s = base(n);
@@ -155,7 +157,17 @@ impl Uthernet {
                 CLOSE | DISCON => self.mem[s + 3] = CLOSED,
                 _ => {}
             }
+            let udp = self.mem[s + 3] == UDP;
+            self.push(n, (v, udp));
         }
+    }
+
+    /// 명령을 뒤에 넣는다. 가득 차면 마지막 것을 바꾼다
+    fn push(&mut self, n: usize, command: (u8, bool)) {
+        let s = &mut self.sock[n];
+        s.queued = s.queued.min(QUEUE - 1);
+        s.queue[s.queued] = command;
+        s.queued += 1;
     }
 
     /// 버퍼에 이어 쓴다 (원형)
@@ -181,39 +193,43 @@ impl Uthernet {
         for n in 0..SOCKETS {
             let s = base(n);
             let port = self.word(s + 4);
-            match core::mem::take(&mut self.sock[n].command) {
-                OPEN => {
-                    self.close(n, net);
-                    if self.mem[s + 3] == UDP {
-                        self.sock[n].udp = true;
-                        self.sock[n].handle = net.udp_open(port);
-                    } else {
-                        self.sock[n].udp = false;
+            let (queue, queued) = (self.sock[n].queue, core::mem::take(&mut self.sock[n].queued));
+            for (i, &(command, udp)) in queue[..queued].iter().enumerate() {
+                match command {
+                    OPEN => {
+                        self.close(n, net);
+                        self.sock[n].udp = udp;
+                        if udp {
+                            self.sock[n].handle = net.udp_open(port);
+                        }
                     }
-                }
-                c @ (CONNECT | LISTEN) => {
-                    let peer = (c == CONNECT).then(|| {
-                        let ip = [self.mem[s + 12], self.mem[s + 13], self.mem[s + 14], self.mem[s + 15]];
-                        (ip, self.word(s + 16))
-                    });
-                    self.sock[n].handle = net.tcp_open(port, peer);
-                    if self.sock[n].handle.is_none() {
-                        self.mem[s + 3] = CLOSED;
+                    CONNECT | LISTEN => {
+                        let peer = (command == CONNECT).then(|| {
+                            let ip = [self.mem[s + 12], self.mem[s + 13], self.mem[s + 14], self.mem[s + 15]];
+                            (ip, self.word(s + 16))
+                        });
+                        self.sock[n].handle = net.tcp_open(port, peer);
+                        if self.sock[n].handle.is_none() {
+                            self.mem[s + 3] = CLOSED;
+                        }
                     }
+                    CLOSE | DISCON => self.close(n, net),
+                    // 다 못 보냈고 뒤에 다른 명령이 없으면 다음 화면에 이어서
+                    SEND if !self.send(n, net, &mut data) && i + 1 == queued => self.push(n, (SEND, udp)),
+                    // 받은 양은 `poll` 이 다시 센다
+                    RECV => {}
+                    _ => {}
                 }
-                CLOSE | DISCON => self.close(n, net),
-                SEND => self.send(n, net, &mut data),
-                RECV | 0 => {}
-                _ => {}
             }
             self.poll(n, net, &mut data);
         }
     }
 
-    fn send(&mut self, n: usize, net: &mut dyn NetPort, data: &mut [u8; CHUNK]) {
+    /// 다 보냈으면 `true`
+    fn send(&mut self, n: usize, net: &mut dyn NetPort, data: &mut [u8; CHUNK]) -> bool {
         let s = base(n);
         let (at, size) = self.buffer(TX, 0x1B, n);
-        let Some(h) = self.sock[n].handle else { return };
+        let Some(h) = self.sock[n].handle else { return true };
         let (mut rd, wr) = (self.word(s + 0x22), self.word(s + 0x24));
         while rd != wr && size != 0 {
             let len = usize::from(wr.wrapping_sub(rd)).min(CHUNK);
@@ -228,13 +244,12 @@ impl Uthernet {
                 net.tcp_send(h, &data[..len]).min(len)
             };
             if done == 0 {
-                // 다음 프레임에 이어서
-                self.sock[n].command = SEND;
                 break;
             }
             rd = rd.wrapping_add(done as u16);
         }
         self.set_word(s + 0x22, rd);
+        rd == wr || size == 0
     }
 
     fn poll(&mut self, n: usize, net: &mut dyn NetPort, data: &mut [u8; CHUNK]) {
@@ -355,5 +370,25 @@ mod tests {
         u.service(&mut net);
         assert_eq!(net.sent, b"hi");
         assert_eq!((get(&mut u, 0x427), get(&mut u, 0x6000), get(&mut u, 0x6001)), (2, b'o', b'k'));
+    }
+
+    /// 한 화면 안에 낸 명령은 하나도 사라지지 않는다 (DHCP: 열자마자 보내기)
+    #[test]
+    fn commands_in_one_frame_all_run() {
+        let mut u = Box::new(Uthernet::new());
+        u.reset();
+        let mut net = Fake::default();
+        set(&mut u, 0x400, &[1]);
+        set(&mut u, 0x40C, &[10, 0, 0, 2, 0, 80]);
+        set(&mut u, 0x4000, b"go");
+        set(&mut u, 0x424, &[0, 2]);
+        set(&mut u, 0x401, &[CLOSE]);
+        set(&mut u, 0x401, &[OPEN]);
+        set(&mut u, 0x401, &[CONNECT]);
+        // OPEN 이 보낼 자리를 비우므로 그 뒤에 다시 적는다
+        set(&mut u, 0x424, &[0, 2]);
+        set(&mut u, 0x401, &[SEND]);
+        u.service(&mut net);
+        assert_eq!((net.peer, net.sent.as_slice()), (Some(([10, 0, 0, 2], 80)), &b"go"[..]));
     }
 }

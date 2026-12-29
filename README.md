@@ -60,7 +60,7 @@ Apple ][, ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보�
 - **부팅 화면:** 어두운 방에서 모니터가 켜지고, 방이 밝아진 뒤 모니터 속으로 들어가 Apple II가 시작됩니다.
 - **고침:** 기종을 고르면 멈추던 문제
 - **디스크·하드 디스크 창:** F3이나 파일 - 디스크를 누르면 창이 먼저 열리고 거기서 넣습니다. 하드 디스크를 넣는 움직임이 생겼습니다.
-- 확인하지 못한 것: 가상 PC(QEMU)에서만 확인했고 실제 PC 에서는 확인하지 않았습니다.
+- 확인하지 못한 것: 가상 PC(QEMU)에서만 확인했고 실제 PC에서는 확인하지 않았습니다.
 
 ## 3.1.0의 소식
 
@@ -162,7 +162,7 @@ USB
 │  ├─ LAN/  WIFI/           유선랜·무선랜
 │  ├─ SOUND/                소리 장치
 │  └─ ATH10K/               ath10k 무선랜 펌웨어
-├─ SystemROMS/              Apple ROM 과 기종별 설정
+├─ SystemROMS/              Apple ROM과 기종별 설정
 │  ├─ Apple II/  Apple II+/
 │  ├─ Apple IIe/  Apple IIe Enhanced/
 │  ├─ Apple IIc/  Apple IIc Plus/

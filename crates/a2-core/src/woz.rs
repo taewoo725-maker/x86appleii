@@ -218,8 +218,8 @@ impl Woz {
             };
             self.shift = self.shift << 1 | bit;
             if self.shift & 0x80 != 0 {
-                // 다 모인 바이트는 2 비트 시간 동안 보인다
-                (self.latch, self.shift, self.hold) = (self.shift, 0, 2);
+                // 다 모인 바이트는 2 비트 시간(8 사이클) 동안 보인다. 더 길면 로더가 같은 바이트를 두 번 읽는다
+                (self.latch, self.shift, self.hold) = (self.shift, 0, 1);
             } else if self.hold != 0 {
                 self.hold -= 1;
             } else {

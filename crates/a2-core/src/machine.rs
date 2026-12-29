@@ -914,7 +914,7 @@ impl Machine {
         self.hw.disk.iwm_reset();
         self.charrom = builtin_charrom();
         self.vidrom = builtin_vidrom(system);
-        self.hw.mode = Mode { text: true, mono: self.hw.mode.mono, iie: system.is_e(), ..Mode::default() };
+        self.hw.mode = Mode { text: true, mono: self.hw.mode.mono, sharp: self.hw.mode.sharp, iie: system.is_e(), ..Mode::default() };
         self.cpu = Cpu::new(system.cpu());
         (self.hw.cycles, self.hw.frame_start, self.hw.paddle_start, self.sample_fx) = (0, 0, 0, 0);
     }
@@ -1164,7 +1164,7 @@ impl Machine {
             *b = if i & 2 != 0 { 0xFF } else { 0 };
         }
         self.hw.ram[0x3F4] = 0;
-        self.hw.mode = Mode { text: true, mono: self.hw.mode.mono, iie: self.hw.system.is_e(), ..Mode::default() };
+        self.hw.mode = Mode { text: true, mono: self.hw.mode.mono, sharp: self.hw.mode.sharp, iie: self.hw.system.is_e(), ..Mode::default() };
         if self.hw.system.is_e() {
             for (i, b) in self.hw.aux.iter_mut().enumerate() {
                 *b = if i & 2 != 0 { 0xFF } else { 0 };
@@ -1219,6 +1219,11 @@ impl Machine {
 
     pub fn set_mono(&mut self, mono: bool) {
         self.hw.mode.mono = mono;
+    }
+
+    /// 선명 컬러 ([`video::Mode::sharp`])
+    pub fn set_sharp(&mut self, sharp: bool) {
+        self.hw.mode.sharp = sharp;
     }
 
     /// 눌린 글자. ][+ 는 소문자가 대문자가 된다. 앞 키를 프로그램이 가져가기 전이면 줄에 세운다

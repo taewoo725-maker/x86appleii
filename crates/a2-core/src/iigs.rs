@@ -907,6 +907,7 @@ impl<'a> Iigs<'a> {
             page2: b.page2,
             hires: b.hires,
             mono: b.newvideo & 0x20 != 0,
+            sharp: false,
             flash: (b.frame / 16) & 1 != 0,
             iie: true,
             col80: b.col80,

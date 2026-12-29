@@ -510,7 +510,8 @@ fn run(t: &BspToken) -> Option<()> {
         }
         store.keep(Config { disk: disks.names, hdd: hard.names(), d35: d35.names(), ..cfg });
     }
-    apple.set_mono(cfg.monitor != Monitor::Color);
+    apple.set_mono(cfg.monitor.is_mono());
+    apple.set_sharp(cfg.monitor == Monitor::Sharp);
     apple.power_on();
     if let Some(g) = gs.as_mut() {
         g.configure(&cfg.gs, &roms);
@@ -1391,7 +1392,8 @@ fn run(t: &BspToken) -> Option<()> {
                         // [오류 기록]
                         #[cfg(feature = "diag")]
                         devlog::stage(&mut files, usb.as_mut(), format_args!("machine: settings loaded, power on (+{} ms)", (hal::time::tsc() - began) * 1000 / tsc_hz.max(1)));
-                        apple.set_mono(cfg.monitor != Monitor::Color);
+                        apple.set_mono(cfg.monitor.is_mono());
+                        apple.set_sharp(cfg.monitor == Monitor::Sharp);
                         match gs.as_mut() {
                             Some(g) if on_gs => {
                                 g.configure(&cfg.gs, &roms);
@@ -1642,7 +1644,8 @@ fn run(t: &BspToken) -> Option<()> {
                 Some(Act::Speed(s)) => cfg.speed = s,
                 Some(Act::Monitor(m)) => {
                     cfg.monitor = m;
-                    apple.set_mono(m != Monitor::Color);
+                    apple.set_mono(m.is_mono());
+                    apple.set_sharp(m == Monitor::Sharp);
                 }
                 Some(Act::Scanlines) => cfg.scanlines = !cfg.scanlines,
                 Some(Act::Mask) => cfg.mask = !cfg.mask,

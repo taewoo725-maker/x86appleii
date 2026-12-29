@@ -109,7 +109,7 @@ impl Default for Config {
 }
 
 const SPEEDS: [u8; 4] = [1, 2, 4, 0];
-const MONITORS: [Monitor; 4] = [Monitor::Color, Monitor::Gray, Monitor::Green, Monitor::Amber];
+const MONITORS: [Monitor; 5] = [Monitor::Color, Monitor::Gray, Monitor::Green, Monitor::Amber, Monitor::Sharp];
 /// `Joystick`·`MouseUSB` 는 C 판과 같은 이름과 값
 const COMMON_KEYS: [&str; 47] = ["Machine", "Monitor", "Scanlines", "Speed", "Volume", "Mute", "RememberDisks", "Joystick", "MouseUSB", "AppleMouse", "FloppyFirst", "HotkeysR", "Joy2", "Joy1Keys", "Joy2Keys", "MouseSens", "MouseInvX", "MouseInvY", "MixVol", "MixMute", "MixPan", "SpkFix", "Player", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "NetWifiOn", "NetSSID", "NetPass", "NetSv0S", "NetSv0P", "NetSv1S", "NetSv1P", "NetSv2S", "NetSv2P", "NetSv3S", "NetSv3P", "NetSv4S", "NetSv4P", "NetSv5S", "NetSv5P", "NetSv6S", "NetSv6P", "NetSv7S", "NetSv7P", "DriveSound", "ShadowMask"];
 const MACHINE_KEYS: [&str; 41] = ["WP1", "WP2", "Disk1", "Disk2", "HWP1", "HWP2", "HDD1", "HDD2", "WP35_1", "WP35_2", "Disk35_1", "Disk35_2", "Memory", "Rom", "Slot0", "Slot1", "Slot2", "Slot3", "Slot4", "Slot5", "Slot6", "Slot7", "Aux", "Drive1", "Drive2", "WP3", "WP4", "Disk3", "Disk4", "Midi1", "Midi2", "Midi3", "Midi4", "SoundFont", "MtRomCtl", "MtRomPcm", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "KeepState", "RomFile"];
@@ -228,7 +228,7 @@ impl Config {
             match k {
                 // 아직 없는 기종(//c 등)은 그대로 둠
                 "Machine" => self.system = machines::of_id(v).unwrap_or(self.system),
-                "Monitor" => self.monitor = MONITORS[number(v) as usize & 3],
+                "Monitor" => self.monitor = MONITORS.get(number(v) as usize).copied().unwrap_or_default(),
                 "Scanlines" => self.scanlines = on,
                 "Speed" => self.speed = SPEEDS[number(v) as usize & 3],
                 "Volume" => self.volume = number(v).min(100) as u8,

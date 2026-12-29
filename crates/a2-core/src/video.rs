@@ -18,6 +18,8 @@ pub struct Mode {
     pub hires: bool,
     /// 단색 모니터: HiRes·LoRes 를 색 대신 점으로
     pub mono: bool,
+    /// 선명 컬러: 윤곽과 작은 무늬는 점 모양 그대로, 색만 입힘
+    pub sharp: bool,
     /// 깜빡임 상태
     pub flash: bool,
     /// 아래는 //e 만
@@ -130,6 +132,26 @@ fn text80(s: &Source<'_>, m: Mode, y: usize, o: &mut [u8]) {
     }
 }
 
+/// 선명 컬러 (`o` 는 번짐 있는 색): 무늬가 4점마다 되풀이되는 넓은 면은 색 그대로 두고, 윤곽과 작은 무늬는
+/// 점이 켜진 곳만 칠한다. 켜진 점이 셋 이상 이어지면 흰색
+fn sharpen(dots: &[u8], o: &mut [u8]) {
+    let on = |j: usize| dots.get(j).is_some_and(|&d| d != 0);
+    for (i, p) in o.iter_mut().enumerate() {
+        if (i.saturating_sub(3)..=i).filter(|&j| j + 4 < WIDTH).all(|j| on(j) == on(j + 4)) {
+            continue;
+        }
+        if !on(i) {
+            *p = BLACK;
+            continue;
+        }
+        let left = (1..=2).take_while(|&k| i >= k && on(i - k)).count();
+        let right = (1..=2).take_while(|&k| on(i + k)).count();
+        if left + right >= 2 {
+            *p = WHITE;
+        }
+    }
+}
+
 /// 점 무늬(560점) → 색: 점 i 의 색 = 주변 4점을 색 반송파 위상(점 & 3) 자리에 둔 4비트
 fn dots_to_color(mono: bool, dots: &[u8], o: &mut [u8]) {
     for (i, p) in o.iter_mut().enumerate() {
@@ -173,6 +195,9 @@ fn dhires(s: &Source<'_>, m: Mode, y: usize, o: &mut [u8]) {
         }
     }
     dots_to_color(m.mono, &dots, o);
+    if m.sharp && !m.mono {
+        sharpen(&dots, o);
+    }
 }
 
 fn lores(ram: &[u8], m: Mode, y: usize, o: &mut [u8]) {
@@ -232,6 +257,9 @@ fn hires(ram: &[u8], m: Mode, y: usize, o: &mut [u8]) {
         }
         *p = n;
     }
+    if m.sharp {
+        sharpen(&dots[1..=WIDTH], o);
+    }
 }
 
 /// 표시 줄 `y`(0~191)를 그린다. `o` 는 560 점
@@ -244,5 +272,35 @@ pub(crate) fn line(s: &Source<'_>, m: Mode, y: usize, o: &mut [u8]) {
         hires(s.ram, m, y, o);
     } else {
         lores(s.ram, m, y, o);
+    }
+}
+
+#[cfg(test)]
+mod sharp_tests {
+    use super::*;
+
+    fn row(bytes: &[u8], sharp: bool) -> [u8; WIDTH] {
+        let mut ram = [0u8; 0x4000];
+        ram[0x2000..0x2000 + bytes.len()].copy_from_slice(bytes);
+        let mut o = [0u8; WIDTH];
+        hires(&ram, Mode { hires: true, sharp, ..Mode::default() }, 0, &mut o);
+        o
+    }
+
+    #[test]
+    fn sharp_keeps_solid_color_and_cuts_fringes() {
+        // 보라 면은 번짐 있는 컬러와 같다
+        let violet: [u8; 40] = core::array::from_fn(|i| if i & 1 == 0 { 0x55 } else { 0x2A });
+        let (a, b) = (row(&violet, false), row(&violet, true));
+        assert_eq!(a[4..WIDTH - 4], b[4..WIDTH - 4]);
+        // 흰 세로줄 (HiRes 두 점 = 4점): 그 자리만 흰색, 둘레에 색이 없다
+        let line = [0, 0, 0x18];
+        let (a, b) = (row(&line, false), row(&line, true));
+        assert_ne!(a.iter().filter(|&&c| c != BLACK && c != WHITE).count(), 0);
+        assert!(b.iter().enumerate().all(|(i, &c)| c == if (34..38).contains(&i) { WHITE } else { BLACK }));
+        // 점 하나(2점)는 색 점으로 남는다
+        let dot = row(&[0x01], true);
+        assert!(dot[0] != BLACK && dot[0] != WHITE && dot[0] == dot[1]);
+        assert!(dot[2..].iter().all(|&c| c == BLACK));
     }
 }

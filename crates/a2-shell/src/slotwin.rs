@@ -518,6 +518,7 @@ impl Draw<'_, '_, '_> {
         y += self.p(22);
         let monitor = match v.monitor {
             Monitor::Color => "화면 포트: 컬러 모니터",
+            Monitor::Sharp => "화면 포트: 선명 컬러 모니터",
             Monitor::Gray => "화면 포트: 흑백 모니터",
             Monitor::Green => "화면 포트: 녹색 모니터",
             Monitor::Amber => "화면 포트: 호박색 모니터",

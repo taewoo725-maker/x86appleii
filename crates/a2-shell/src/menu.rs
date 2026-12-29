@@ -237,6 +237,7 @@ static BOOT: Menu = Menu(&[
 ]);
 static MONITOR: Menu = Menu(&[
     Run("컬러", Act::Monitor(Monitor::Color), ""),
+    Run("선명 컬러", Act::Monitor(Monitor::Sharp), ""),
     Run("흑백", Act::Monitor(Monitor::Gray), ""),
     Run("녹색", Act::Monitor(Monitor::Green), ""),
     Run("호박색", Act::Monitor(Monitor::Amber), ""),

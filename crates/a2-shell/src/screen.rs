@@ -17,16 +17,24 @@ pub enum Monitor {
     Gray,
     Green,
     Amber,
+    /// 컬러, 윤곽 선명
+    Sharp,
 }
 
 impl Monitor {
     pub fn next(self) -> Self {
         match self {
-            Self::Color => Self::Gray,
+            Self::Color => Self::Sharp,
+            Self::Sharp => Self::Gray,
             Self::Gray => Self::Green,
             Self::Green => Self::Amber,
             Self::Amber => Self::Color,
         }
+    }
+
+    /// 단색 모니터인지
+    pub fn is_mono(self) -> bool {
+        matches!(self, Self::Gray | Self::Green | Self::Amber)
     }
 }
 
@@ -35,7 +43,7 @@ pub(crate) fn tint(c: u32, m: Monitor) -> u32 {
     let (r, g, b) = (c >> 16, (c >> 8) & 255, c & 255);
     let l = (r * 30 + g * 59 + b * 11) / 100;
     match m {
-        Monitor::Color => c,
+        Monitor::Color | Monitor::Sharp => c,
         Monitor::Gray => l << 16 | l << 8 | l,
         Monitor::Green => (l * 20 / 100) << 16 | l << 8 | (l * 30 / 100),
         Monitor::Amber => l << 16 | (l * 70 / 100) << 8,
@@ -70,7 +78,7 @@ pub fn draw_rgb(c: &mut Canvas<'_>, src: &[u32], width: usize, height: usize, mo
         let mut at = 0;
         for p in &mut c.px[first..first + sw] {
             let v = row[at >> 16];
-            *p = if monitor == Monitor::Color { v } else { tint(v, monitor) };
+            *p = if monitor.is_mono() { tint(v, monitor) } else { v };
             at += step;
         }
         if mask {

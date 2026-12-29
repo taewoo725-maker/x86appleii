@@ -1,6 +1,6 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 화면 없는 실행기 — C판 `host/a2run.c` 와 같은 순서로 돌려 같은 형식의 PPM·WAV 를 남긴다.
-//!   a2run 프레임수 [--rom 파일] [--char 파일] [--type 프레임 글]... [--disk 파일] [--disk2 파일] [--save-disk 파일] [--hdd 파일 (바뀌면 덮어씀)] [--disk35 파일 (//c+, 바뀌면 덮어씀)] [--diskrom 파일] [--reset 프레임] [--mouse 프레임 dx dy 단추] [--tape 파일.wav] [--tape-key 프레임 play|record|rewind|forward|stop]... [--save-tape 파일.wav] [--slot n=카드]... [--aux 카드] [--no-drive2] [--print 파일] [--serial 파일] [--mono] [--ppm 파일] [--wav 파일] [--text]
+//!   a2run 프레임수 [--rom 파일] [--char 파일] [--type 프레임 글]... [--disk 파일] [--disk2 파일] [--save-disk 파일] [--hdd 파일 (바뀌면 덮어씀)] [--disk35 파일 (//c+, 바뀌면 덮어씀)] [--diskrom 파일] [--reset 프레임] [--mouse 프레임 dx dy 단추] [--tape 파일.wav] [--tape-key 프레임 play|record|rewind|forward|stop]... [--save-tape 파일.wav] [--slot n=카드]... [--aux 카드] [--no-drive2] [--print 파일] [--serial 파일] [--mono] [--sharp] [--ppm 파일] [--wav 파일] [--text]
 
 use a2_core::hdd::BlockIo;
 use a2_core::machine::{Machine, System};
@@ -122,6 +122,7 @@ fn run() -> std::io::Result<()> {
             "--tape-key" => tape_keys.push((val().parse::<usize>().expect("프레임"), val())),
             "--save-tape" => save_tape = Some(val()),
             "--mono" => m.set_mono(true),
+            "--sharp" => m.set_sharp(true),
             "--diskrom" => assert!(m.load_disk_rom(&std::fs::read(val())?), "디스크 ROM 크기"),
             "--disk" | "--disk2" => {
                 let drive = usize::from(a == "--disk2");

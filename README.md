@@ -80,16 +80,16 @@ Apple ][, ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보�
 
 ## 기종
 
-| 기종 | 내용 | 필요한 ROM (`SystemROMS\`) |
-|---|---|---|
-| Apple ][ | Integer BASIC, 처음 모니터 | `APPLE2O.ROM` |
-| Apple ][+ | 슬롯 0~7 | `APPLE2P.ROM` (없으면 대체 ROM) |
-| Apple //e · //e Enhanced | 80열, 더블 HiRes, 보조 메모리 | `APPLE2EU.ROM` · `APPLE2E.ROM` |
-| Apple //c · //c+ | 내장 드라이브·직렬·마우스, //c+ 는 4 MHz 와 3.5 드라이브 | `APPLE2C.ROM` · `APPLE2CP.ROM` |
-| Apple IIgs (ROM 01) | Super Hi-Res, Ensoniq 소리, GS/OS | `APPLE2GS.ROM` |
-| Laser 128 · 128EX · 128EX2 | VTech 의 //c 호환기 | `LASER128*.ROM` |
+| 기종 | 내용 |
+|---|---|
+| Apple ][ | Integer BASIC, 처음 모니터 |
+| Apple ][+ | 슬롯 0~7 (ROM 이 없어도 대체 ROM 으로 켜짐) |
+| Apple //e · //e Enhanced | 80열, 더블 HiRes, 보조 메모리 |
+| Apple //c · //c+ | 내장 드라이브·직렬·마우스, //c+ 는 4 MHz 와 3.5 드라이브 |
+| Apple IIgs (ROM 01·03) | Super Hi-Res, Ensoniq 소리, GS/OS |
+| Laser 128 · 128EX · 128EX2 | VTech 의 //c 호환기 |
 
-ROM 은 `SystemROMS\` 바로 아래에 두거나 기종 폴더(`Apple II`, `Apple II+`, `Apple IIe`, `Apple IIe Enhanced`, `Apple IIc`, `Apple IIc Plus`, `Apple IIgs`, `Laser 128`, `Laser 128EX`, `Laser 128EX2`)에 나눠 담습니다. 여러 기종이 같이 쓰는 ROM 은 `Common` 폴더입니다.
+필요한 ROM 파일은 아래 [필요한 ROM](#필요한-rom) 에 있습니다.
 
 ## X86APPLEII 의 특징
 
@@ -97,7 +97,7 @@ ROM 은 `SystemROMS\` 바로 아래에 두거나 기종 폴더(`Apple II`, `Appl
 펌웨어(UEFI)에서 바로 시작합니다. 유선랜·소리·터치패드 드라이버를 직접 가지고 있고, `DRV\` 의 블록 파일로 끼워 넣습니다.
 
 ### 2. MIDI 음원 장비가 안에
-MT-32, CM-32L, CM-64, SC-55, SC-88, SC-8850, JV-1080, XV-3080 같은 음원을 안에서 돌립니다. (음원 롬은 따로 준비)
+MT-32, CM-32L, CM-64, SC-55, SC-88, SC-8850, JV-1080, XV-3080 같은 음원을 안에서 돌립니다. (음원 롬은 따로 준비 — [파일 목록](#midi-음원별-midisound))
 MIDI 카드를 슬롯에 꽂으면 Apple 프로그램의 MIDI 가 이 음원으로 납니다.
 
 ### 3. 실제 장비처럼 보이는 음원 앞면
@@ -111,12 +111,23 @@ MIDI 카드가 없을 때는 **Home** 으로 음원을 고릅니다 (롬이 없�
 ### 4. 꽂은 카드만 동작하는 슬롯
 기종마다 슬롯 구성이 따로 저장됩니다. 빈 슬롯은 실기처럼 비어 있습니다.
 
-## 써 보기
+## 설치와 업데이트
 
-1. 64비트 PC (UEFI), FAT32 USB 메모리, 키보드를 준비합니다.
-2. 릴리스의 `full` zip 을 USB 맨 위에 풉니다.
-3. PC 설정에서 Secure Boot 와 CSM 을 끄고 USB 로 부팅합니다.
-4. 디스크 이미지는 `Storage Device\DISK\`, 하드 이미지는 `Storage Device\HARDDISK\` 에 넣습니다.
+준비물: 64비트 PC (UEFI), USB 메모리, 키보드.
+
+### 처음 설치 (IMG 파일)
+
+1. [Releases](../../releases/latest) 에서 `x86appleii-r_v*.img_*.zip` 을 받아 압축을 풉니다. `.img` 파일이 나옵니다.
+2. [balenaEtcher](https://etcher.balena.io/) 같은 도구로 `.img` 를 USB 메모리에 씁니다. **USB 의 내용은 모두 지워집니다.** 파티션 표가 없다는 경고가 나오면 그대로 진행합니다.
+3. 쓰기가 끝나면 USB 를 뺐다 다시 꽂고, ROM 을 [필요한 ROM](#필요한-rom) 의 폴더에 넣습니다. 디스크 이미지는 `Storage Device\DISK\`, 하드 이미지는 `Storage Device\HARDDISK\` 입니다.
+4. PC 설정에서 Secure Boot 와 CSM 을 끄고 USB 로 부팅합니다.
+
+`.img` 로 만든 USB 는 128 MB 만 씁니다. MIDI 음원 ROM 처럼 큰 파일을 많이 넣으려면, USB 를 FAT32 로 포맷하고 `full` zip 을 맨 위에 풀어 설치합니다.
+
+### 업데이트 (EFI 파일만)
+
+이미 만든 USB 는 다시 쓸 필요가 없습니다. 새 릴리스의 `BOOTX64.EFI` 를 받아 USB 의 `EFI\BOOT\` 에 덮어씁니다. ROM·디스크·설정은 그대로 남습니다.
+장치 드라이버까지 새로 넣으려면 `usb-addon` zip 을 USB 맨 위에 풉니다.
 
 | 키 | 하는 일 |
 |---|---|
@@ -130,6 +141,62 @@ MIDI 카드가 없을 때는 **Home** 으로 음원을 고릅니다 (롬이 없�
 | PrtSc · Shift+PrtSc | 화면 저장 · 영상 녹화 |
 
 Apple ROM, MIDI 음원 ROM, 디스크 이미지는 들어 있지 않습니다. 본인이 가진 것을 넣어 씁니다.
+
+## 필요한 ROM
+
+ROM 은 저작권이 있어 배포하지 않습니다. 파일 이름이 아래와 같아야 알아봅니다.
+
+### 기종별 (`SystemROMS\`)
+
+| 기종 | 폴더 | ROM 파일 | 글자 ROM (없으면 내장 글꼴) |
+|---|---|---|---|
+| Apple ][ | `Apple II` | `APPLE2O.ROM` | `341-0036.bin` |
+| Apple ][+ | `Apple II+` | `APPLE2P.ROM` (없으면 대체 ROM) | `341-0036.bin` |
+| Apple //e | `Apple IIe` | `APPLE2EU.ROM` 또는 `342-0135-A.bin` + `342-0134-A.bin` | `342-0133-A.bin` |
+| Apple //e Enhanced | `Apple IIe Enhanced` | `APPLE2E.ROM` 또는 `342-0304-A.bin` + `342-0303-A.bin` | `342-0265-A.bin` |
+| Apple //c | `Apple IIc` | `APPLE2C.ROM` | `342-0265-A.bin` |
+| Apple //c+ | `Apple IIc Plus` | `APPLE2CP.ROM` (32 KB) | `342-0265-A.bin` |
+| Apple IIgs | `Apple IIgs` | ROM 01: `APPLE2GS.ROM` (128 KB) · ROM 03: `APPLE2GS3.ROM` (256 KB) | //e Enhanced 의 것 |
+| Laser 128 | `Laser 128` | `LASER128.ROM` | `LASER128_VIDEO.ROM` |
+| Laser 128EX | `Laser 128EX` | `LASER128EX.ROM` | `LASER128_VIDEO.ROM` |
+| Laser 128EX/2 | `Laser 128EX2` | `LASER128EX2.ROM` | `LASER128_VIDEO.ROM` |
+
+여러 기종이 같이 쓰는 것은 `SystemROMS\Common\` 에 둡니다.
+
+| 파일 (`Common`) | 쓰는 곳 |
+|---|---|
+| `DISK2.ROM` (256 바이트) | Disk II 부트 ROM. 없으면 대체 ROM |
+| `VIDEX.ROM`, `VIDEXCHR.ROM` | ][+ 의 80칸 카드 |
+
+다른 이름의 ROM 은 메뉴의 **기종 → ROM 고르기** 에서 고를 수 있습니다.
+
+### MIDI 음원별 (`MidiSound\`)
+
+한 음원에 적힌 파일이 모두 있어야 켜집니다. 가진 음원의 것만 넣으면 됩니다.
+
+| 음원 | 폴더 | 파일 |
+|---|---|---|
+| MT-32 | `MT32` | `MT32_CONTROL.ROM`, `MT32_PCM.ROM` |
+| CM-32L | `MT32` | `CM32L_CONTROL.ROM`, `CM32L_PCM.ROM` |
+| CM-64 (위의 한 쪽 + CM-32P) | `MT32` | `cm-32_p__1.0.0.am27c512.7d.ic9`, `cm32p_wave0.bin`, `cm32p_wave1.bin`, `cm32p_wave2.bin` |
+| SC-55 mkII | `SC55` | `rom1.bin`, `rom2.bin`, `waverom1.bin`, `waverom2.bin`, `rom_sm.bin` |
+| SC-55 | `SC55` | `sc55_rom1.bin`, `sc55_rom2.bin`, `sc55_waverom1.bin`, `sc55_waverom2.bin`, `sc55_waverom3.bin` |
+| SC-155 | `SC155` + `SC55` | `sc155_internal.bin`, `sc155_program_1.00-rev1.bin` 과 SC-55 의 `sc55_waverom1~3.bin` |
+| SC-55ST | `SC55ST` + `SC55` | `sc55st_program_1.00.bin` 과 SC-55 mkII 의 `rom1.bin`, `waverom1.bin`, `waverom2.bin`, `rom_sm.bin` |
+| SC-B55 | `SCB55` + `SC55` | `scb55_internal.bin`, `scb55_program.bin` 과 SC-55 mkII 의 `waverom1.bin`, `waverom2.bin` |
+| SCC-1A | `SCC1A` | `scc1a_internal.bin`, `scc1a_program_1.30.bin`, `scc1a_wave0.bin`, `scc1a_wave1.bin`, `scc1a_wave2.bin` |
+| SC-88 · SC-88VL | `SC88` | `sc88_control_1.01.bin` (VL 은 `sc88vl_control_1.04.bin`), `sc88_wave0.bin` ~ `sc88_wave3.bin` |
+| XP-GS | `XPGS` + `SC88` | `xpgs_control.bin`, `xpgs_wave4.bin` 과 SC-88 의 웨이브 4개 |
+| SC-88Pro | `SC88PRO` | `sc88pro_control_1.02.bin`, `sc88pro_wave0.bin`, `sc88pro_wave1.bin`, `sc88pro_wave2.bin` |
+| VE-GS Pro | `VEGSPRO` + `SC88PRO` | `vegspro_control.bin` 과 SC-88Pro 의 웨이브 3개 |
+| SC-880 | `SC880` + `SC88PRO` | `sc880_control_1.04.bin` 과 SC-88Pro 의 웨이브 3개 |
+| SK-88Pro | `SK88PRO` + `SC88PRO` | `sk88pro_program_1.01.bin` 과 SC-88Pro 의 펌웨어·웨이브 |
+| SC-8820 | `SC8820` | `sc8820_internal.bin`, `sc8820_program_2000-11-28.bin`, `sc8820_wave0.bin`, `sc8820_wave1.bin` |
+| SC-8850 | `SC8850` | `sc8850_internal.bin`, `sc8850_data.bin`, `sc8850_wave_unscrambled.bin`, `sc8850_program.bin` |
+| JV-1080 | `JV1080` | `jv1080_internal.bin`, `jv1080_program.bin`, `jv1080_wave0.bin` ~ `jv1080_wave3.bin` |
+| XV-3080 | `XV3080` | `xv3080_internal.bin`, `xv3080_program_1.11.bin`, `xv3080_wave.bin` |
+| MV-30 | `MV30` | `mv30_boot_1.03.bin`, `mv30_system_1.091.img`, `mv30_lcd_font.bin`, `cm32p_wave0~2.bin`, `mv30_wave_d.bin`, `mv30_wave_e.bin`, `mv30_wave_f.bin` |
+| SoundFont (GM) | `SoundFont` | 아무 `.sf2` 파일 |
 
 ## 지원 하드웨어
 

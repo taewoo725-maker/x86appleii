@@ -13,7 +13,13 @@ Apple ][, ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보�
 - **설계서:** [docs/설계서.md](docs/설계서.md)
 - **내려받기:** [Releases](../../releases/latest)
 
-## 새 소식 — 3.3.1
+## 새 소식 — 3.3.2
+
+- 켤 때 [USB 폴더](#usb-폴더-구성)를 비어 있어도 모두 만듭니다.
+- 옛 `DISKS` 폴더를 쓰는 USB 에서 디스크가 목록에서 사라질 수 있던 것을 고쳤습니다.
+- 확인하지 못한 것: 실제 PC
+
+## 3.3.1 의 소식
 
 - 부팅 타이틀의 컴퓨터를 화면 가운데로 맞췄습니다.
 
@@ -141,6 +147,63 @@ MIDI 카드가 없을 때는 **Home** 으로 음원을 고릅니다 (롬이 없�
 | PrtSc · Shift+PrtSc | 화면 저장 · 영상 녹화 |
 
 Apple ROM, MIDI 음원 ROM, 디스크 이미지는 들어 있지 않습니다. 본인이 가진 것을 넣어 씁니다.
+
+## USB 폴더 구성
+
+USB 맨 위의 모습입니다. 저장 폴더 가운데 일부(`STATES`, `SCREENSHOTS` 등)는 처음 저장할 때 생깁니다.
+
+```
+USB
+├─ EFI/BOOT/BOOTX64.EFI     본체 — 업데이트할 때 이 파일만 바꿈
+├─ DRV/                     장치 드라이버와 무선랜 펌웨어
+│  ├─ BOARD/                PC 보드별 설정
+│  ├─ INPUT/  TOUCH/        키보드·터치패드
+│  ├─ LAN/  WIFI/           유선랜·무선랜
+│  ├─ SOUND/                소리 장치
+│  └─ ATH10K/               ath10k 무선랜 펌웨어
+├─ SystemROMS/              Apple ROM 과 기종별 설정
+│  ├─ Apple II/  Apple II+/
+│  ├─ Apple IIe/  Apple IIe Enhanced/
+│  ├─ Apple IIc/  Apple IIc Plus/
+│  ├─ Apple IIgs/
+│  ├─ Laser 128/  Laser 128EX/  Laser 128EX2/
+│  └─ Common/               여러 기종이 같이 쓰는 ROM
+├─ Storage Device/          넣어서 쓰는 저장 매체
+│  ├─ DISK/                 5.25·3.5 디스크 이미지
+│  ├─ HARDDISK/             하드 디스크 이미지
+│  ├─ CAS/                  카세트 테이프 (.WAV)
+│  ├─ VMFolder/             안의 폴더 하나를 하드 디스크처럼 씀
+│  └─ MYSET/                이름 붙여 저장한 "내 구성"
+├─ MidiSound/               MIDI 음원 ROM (음원별 폴더)과 SoundFont/
+├─ STATES/                  상태 저장 (기종별 폴더)
+├─ SCREENSHOTS/             화면 저장 (PNG)
+├─ Video/                   녹화한 영상
+├─ PRINTER/                 프린터 카드로 출력한 것
+├─ TEXT/                    붙여넣을 글, 저장한 화면 글자
+├─ Icons/                   MIDI 전면창(F9) 그림
+├─ LICENSES/                글꼴 라이선스
+├─ LOG/                     문제가 생겼을 때의 기록
+├─ X86APPLE.INI             공통 설정 (자동으로 생김)
+└─ X86APPLE.LOG             실행 기록 (자동으로 생김)
+```
+
+| 폴더 | 넣는 것 · 생기는 것 |
+|---|---|
+| `EFI\BOOT` | 부팅 파일. PC 가 여기서 X86APPLEII 를 시작합니다. |
+| `DRV` | PC 의 장치에 맞춰 읽는 드라이버. 지우지 마세요. |
+| `SystemROMS\기종이름` | 그 기종의 ROM 을 넣습니다. 기종별 설정(`기종이름.ini`: 슬롯, 넣어 둔 디스크 등)도 여기에 저장됩니다. IIgs 제어판·시계는 `BRAM.BIN` 입니다. |
+| `SystemROMS\Common` | 같이 쓰는 ROM, 최근 파일(`RECENT.INI`), 테이프 설정(`TAPES.INI`) |
+| `Storage Device\DISK` | `.dsk` `.do` `.po` `.woz` `.nib` `.2mg` 디스크. 하위 폴더를 만들어 나눠도 됩니다. |
+| `Storage Device\HARDDISK` | `.hdv` `.po` `.2mg` 하드 이미지 |
+| `Storage Device\CAS` | 카세트 소리 파일. 녹음한 것도 여기에 생깁니다. |
+| `Storage Device\VMFolder` | PC 의 파일을 그대로 쓰는 가상 하드. `VMFolder` 안에 폴더를 만들어 파일을 넣습니다. |
+| `Storage Device\MYSET` | 메뉴의 "내 구성 저장" 결과. 지우려면 PC 에서 파일을 지웁니다. |
+| `MidiSound` | 음원 ROM 과 `.sf2` — [파일 목록](#midi-음원별-midisound) |
+| `STATES` | F8 빠른 저장과 상태 파일 |
+| `TEXT` | 붙여넣기(메뉴)에 쓸 `.txt`. 화면 글자 저장도 여기에 생깁니다. |
+| `LOG` | 문제를 알릴 때 보내 주면 원인을 찾는 데 도움이 됩니다. |
+
+예전 판에서 쓰던 `DISKS`, `HARDDISK`, `TAPES` 폴더(USB 맨 위)는 새 폴더가 없으면 그대로 씁니다.
 
 ## 필요한 ROM
 

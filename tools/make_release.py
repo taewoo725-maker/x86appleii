@@ -1,4 +1,4 @@
-# made in Kim.T.W. 수정일 : 2026-12-28
+# made in Kim.T.W. 수정일 : 2026-12-29
 """버전 폴더를 만든다: `x86appleii-r v<큰>.<작은>.0\\v<버전>\\{개발자용, 사용자용, 개인판}`.
 
     python -X utf8 tools\\make_release.py [--reissue 첫판]
@@ -47,6 +47,30 @@ def tree(base, prefix):
     """`base` 아래의 파일을 (묶음 속 이름, 내용) 으로"""
     return [(f'{prefix}{p.relative_to(base).as_posix()}', p.read_bytes())
             for p in sorted(base.rglob('*')) if p.is_file() and '__pycache__' not in p.parts]
+
+
+def placeholders():
+    """파일이 없어도 폴더가 생기게 하는 안내 파일들"""
+    machines = ('Apple II', 'Apple II+', 'Apple IIe', 'Apple IIe Enhanced', 'Apple IIc', 'Apple IIc Plus',
+                'Apple IIgs', 'Laser 128', 'Laser 128EX', 'Laser 128EX2')
+    states = ('APPLE2P', 'APPLE2', 'APPLE2E', 'APPLE2EE', 'APPLE2C', 'APPLE2CP', 'APPLE2GS',
+              'LASER128', 'LASER128EX', 'LASER128EX2')
+    folders = [('SystemROMS', 'Apple ROM을 이 폴더에 넣습니다.'),
+               ('SystemROMS/Common', '여러 기종이 같이 쓰는 ROM을 이 폴더에 넣습니다.')]
+    folders += [(f'SystemROMS/{m}', f'{m} ROM을 이 폴더에 넣습니다.') for m in machines]
+    folders += [('Storage Device/DISK', '디스크 이미지를 이 폴더에 넣습니다.'),
+                ('Storage Device/HARDDISK', '하드 디스크 이미지를 이 폴더에 넣습니다.'),
+                ('Storage Device/CAS', '카세트 테이프를 이 폴더에 넣습니다.'),
+                ('Storage Device/VMFolder', '가상 하드로 쓸 폴더를 이 안에 만듭니다.'),
+                ('Storage Device/MYSET', '내 구성이 여기에 저장됩니다.'),
+                ('TEXT', '붙여넣을 글을 이 폴더에 넣습니다.'),
+                ('SCREENSHOTS', '화면 사진이 여기에 저장됩니다.'),
+                ('Video', '녹화한 영상이 여기에 저장됩니다.'),
+                ('PRINTER', '프린터 출력이 여기에 저장됩니다.'),
+                ('MidiSound/SoundFont', 'SoundFont를 이 폴더에 넣습니다.'),
+                ('LOG', '로그가 여기에 남습니다.')]
+    folders += [(f'STATES/{s}', '상태 저장 파일이 여기에 생깁니다.') for s in states]
+    return [(f'{f}/여기에_넣기.txt', f'{what}\r\n'.encode('utf-8-sig')) for f, what in folders]
 
 
 def pack(path, files):
@@ -146,7 +170,7 @@ def release_dev(out, v, day, stamp, diag):
     """개발자용 폴더만 만든다 (사용자용·개인판은 전체 릴리즈 때)"""
     dev = out / '개발자용'
     dev.mkdir(parents=True)
-    usb = tree(ROOT / 'usb/DRV', 'DRV/') + tree(PERSONAL / 'LICENSES', 'LICENSES/') + tree(PERSONAL / 'Icons', 'Icons/')
+    usb = tree(ROOT / 'usb/DRV', 'DRV/') + tree(PERSONAL / 'LICENSES', 'LICENSES/') + tree(PERSONAL / 'Icons', 'Icons/') + placeholders()
     root_texts = [(n, (ROOT / n).read_bytes()) for n in ('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')]
     (dev / 'BOOTX64.EFI').write_bytes(diag)
     (dev / 'EFI_정보.txt').write_text(
@@ -162,6 +186,8 @@ def release_dev(out, v, day, stamp, diag):
     for p in dev.glob('*.zip'):
         with zipfile.ZipFile(p) as z:
             for n in z.namelist():
+                if n.endswith('여기에_넣기.txt'):
+                    continue
                 if sha(z.read(n)) in secret or n.startswith(tuple(f'{f}/' for f in private)):
                     sys.exit(f'저작물이 섞였습니다: {p.name} : {n}')
     print(f'{dev}')
@@ -206,9 +232,8 @@ def main():
     for p in sorted((PERSONAL / 'MidiSound').iterdir()):
         if p.is_dir():
             usb.append((f'MidiSound/{p.name}/여기에_넣기.txt', '음원 롬·SoundFont 를 이 폴더에 넣습니다.\r\n'.encode('utf-8-sig')))
-    for folder, what in (('SystemROMS', 'Apple ROM'), ('Storage Device/DISK', '디스크 이미지'),
-                         ('Storage Device/HARDDISK', '하드 디스크 이미지'), ('Storage Device/CAS', '카세트 테이프'), ('TEXT', '붙여넣을 글')):
-        usb.append((f'{folder}/여기에_넣기.txt', f'{what}을 이 폴더에 넣습니다.\r\n'.encode('utf-8-sig')))
+    have = {n for n, _ in usb}
+    usb += [x for x in placeholders() if x[0] not in have]
 
     for d, efi, tag, info in (
         (user, product, '', f'제품판 BOOTX64.EFI {len(product)} 바이트'),

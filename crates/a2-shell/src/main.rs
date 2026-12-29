@@ -468,9 +468,14 @@ fn run(t: &BspToken) -> Option<()> {
     // 지난 설정을 읽고 그때의 디스크를 넣은 뒤에 켠다 (드라이브 1 에 디스크가 있으면 그것으로 부팅)
     let mut cfg = Config::default();
     if let Some(u) = usb.as_mut() {
-        // `Storage Device` 가 없고 옛 폴더만 있는 USB 는 옛 폴더를 쓴다
+        // 새 폴더가 없고 옛 폴더만 있는 것은 옛 폴더를 쓴다 (디스크·하드·테이프 따로)
         let mut has = |d: &str| files.list(u, d, |_, _| {}).is_ok();
-        folders::use_old(!has(folders::ROOT) && (has(folders::OLD_DISK) || has(folders::OLD_HARD) || has(folders::OLD_CAS)));
+        folders::use_old(
+            !has(folders::DISK) && has(folders::OLD_DISK),
+            !has(folders::HARD) && has(folders::OLD_HARD),
+            !has(folders::CAS) && has(folders::OLD_CAS),
+        );
+        make_folders(&mut files, u);
         store.migrate(&mut files, u);
         cfg = store.load_config(&mut files, u, |s| roms.has(s));
         store.load_recent(&mut files, u);
@@ -2134,5 +2139,33 @@ fn panic(_info: &core::panic::PanicInfo<'_>) -> ! {
     hal::devlog::panic_report(_info);
     loop {
         core::hint::spin_loop();
+    }
+}
+
+/// 파일이 없어도 쓰는 폴더는 모두 만들어 둔다 (있는 것은 건드리지 않음)
+fn make_folders(files: &mut files::Files, st: &mut io_boot::Storage) {
+    let fixed = [
+        "SystemROMS",
+        "SystemROMS/Common",
+        folders::ROOT,
+        folders::disk(),
+        folders::hard(),
+        folders::cas(),
+        folders::VIRT,
+        store::SET_DIR,
+        statefile::DIR,
+        paste::DIR,
+        a2_shell::png::DIR,
+        a2_shell::vidrec::DIR,
+        cardio::DIR,
+        "MidiSound",
+        "MidiSound/SoundFont",
+        "LOG",
+    ];
+    let each = machines::ALL.iter().flat_map(|&s| [machines::info(s).ini_dir, machines::info(s).states]);
+    for d in fixed.into_iter().chain(each) {
+        if files.list(st, d, |_, _| {}).is_err() {
+            files.mkdirs(st, &[d]);
+        }
     }
 }

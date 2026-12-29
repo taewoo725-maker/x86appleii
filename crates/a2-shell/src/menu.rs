@@ -1441,7 +1441,7 @@ impl Draw<'_, '_, '_> {
             ),
             Dialog::About => (
                 "X86AppleII 정보",
-                &[("버전", T(concat!("R", env!("CARGO_PKG_VERSION"), " (Rust + 어셈)"))), ("기종", T(machines::info(system).name)), ("만든이", T("KimTaeWoo")), ("도와준이", T("Lee.J.H")), ("글꼴", T("Inter · Noto Sans KR (OFL 1.1)"))],
+                &[("버전", T(concat!("R", env!("CARGO_PKG_VERSION"), " (Rust + 어셈)"))), ("기종", T(machines::info(system).name)), ("만든이", T("KimTaeWoo")), ("글꼴", T("Inter · Noto Sans KR (OFL 1.1)"))],
             ),
         };
         let (w, rh) = (self.p(460), self.p(30));

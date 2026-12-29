@@ -315,7 +315,7 @@ impl Config {
     /// 공통 파일 내용을 `out` 에. `old` 는 지금 파일 내용 (모르는 줄을 남김). 길이를 돌려준다
     pub fn write_common(&self, old: &[u8], out: &mut [u8]) -> usize {
         let mut t = Text { out, n: 0 };
-        let _ = write!(t, "; X86APPLEII settings (written automatically)\r\n; 만든이: KimTaeWoo\r\n; 도와준이: Lee.J.H\r\n");
+        let _ = write!(t, "; X86APPLEII settings (written automatically)\r\n; 만든이: KimTaeWoo\r\n");
         let monitor = MONITORS.iter().position(|&m| m == self.monitor).unwrap_or(0);
         let speed = SPEEDS.iter().position(|&s| s == self.speed).unwrap_or(0);
         let values = [monitor, usize::from(self.scanlines), speed, usize::from(self.volume), usize::from(self.muted), usize::from(self.remember), self.joystick as usize, usize::from(self.usb_mouse), usize::from(self.apple_mouse), usize::from(self.floppy_first)];
@@ -356,7 +356,7 @@ impl Config {
     /// 기종별 파일 내용
     pub fn write_machine(&self, old: &[u8], out: &mut [u8]) -> usize {
         let mut t = Text { out, n: 0 };
-        let _ = write!(t, "; X86APPLEII {} drives (written automatically)\r\n; 만든이: KimTaeWoo\r\n; 도와준이: Lee.J.H\r\n", machines::info(self.system).name);
+        let _ = write!(t, "; X86APPLEII {} drives (written automatically)\r\n; 만든이: KimTaeWoo\r\n", machines::info(self.system).name);
         for (d, &wp) in self.protect.iter().enumerate() {
             let _ = write!(t, "WP{}={}\r\n", d + 1, u8::from(wp));
         }

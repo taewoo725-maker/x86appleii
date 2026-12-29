@@ -88,7 +88,7 @@ impl Recent {
     /// 파일 내용을 `out` 에 쓰고 길이를 돌려준다
     pub fn write(&self, out: &mut [u8]) -> usize {
         let mut t = config::Text { out, n: 0 };
-        let _ = write!(t, "; X86APPLEII recent files (written automatically)\r\n; 만든이: KimTaeWoo\r\n; 도와준이: Lee.J.H\r\n");
+        let _ = write!(t, "; X86APPLEII recent files (written automatically)\r\n; 만든이: KimTaeWoo\r\n");
         for ((l, key), dir) in self.list.iter().zip(KEYS).zip(dirs()) {
             for (i, name) in l.iter().flatten().enumerate() {
                 let _ = write!(t, "{key}_{i}=0:\\{}\\{}\r\n", config::Back(dir), config::Back(name.as_str()));

@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! F9 MIDI 전면창·MIDI 믹서·곡 고르기 (X86MSX 의 창 [`a2_midiwin`]) 를 우리 음원 랙에 잇는다.
 
 use crate::files::Files;
@@ -282,6 +282,11 @@ impl Front {
         win.home();
         self.kinds = sound;
         self.win = Some(win);
+    }
+
+    /// 저절로 움직이는 것이 있는 창 (믹서의 막대, 연주 목록)
+    pub fn animating(&self) -> bool {
+        self.mixing || self.pick.open
     }
 
     /// F9 — 열려 있으면 닫는다

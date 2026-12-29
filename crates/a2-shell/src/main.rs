@@ -399,6 +399,10 @@ fn run(t: &BspToken) -> Option<()> {
     let mut pads = joy::Input::new();
     // 화면 전체를 다시 그려야 하는지, 마지막으로 그린 Apple 화면의 지문
     let mut redraw = true;
+    // MIDI 창의 값이 바뀌어 다시 그려야 함
+    let mut panel_dirty = false;
+    // F9 로 연 MIDI 창이 Apple 을 세움 (그때 Apple 이 MIDI 를 보내고 있지 않았으면). 마지막으로 보낸 장
+    let (mut panel_hold, mut midi_seen) = (false, None);
     let mut shown = 0u64;
     let mut files = files::Files::new(t, tsc_hz)?;
     let mut disks = disks::Disks::new(t)?;
@@ -1450,6 +1454,8 @@ fn run(t: &BspToken) -> Option<()> {
                 Some(Act::MidiFront) => {
                     input.close();
                     panel.toggle(t, &mut synth, &mut files, usb.as_mut());
+                    // 3초 안에 보낸 것이 있으면 Apple 은 계속 돈다
+                    panel_hold = !midi_seen.is_some_and(|at| n.wrapping_sub(at) < 180);
                     redraw = true;
                 }
                 Some(Act::Mixer) => {
@@ -1480,6 +1486,7 @@ fn run(t: &BspToken) -> Option<()> {
                 Some(Act::MidiMixer) if cfg.slots.has(Card::Midi) => {
                     wlan_save |= wlan.close(&mut cfg);
                     panel.open_mixer(t, &mut synth, &mut files, usb.as_mut());
+                    panel_hold = false;
                     redraw = true;
                 }
                 Some(Act::MidiSelect) if !on_gs && !cfg.system.is_iic() => {
@@ -1488,6 +1495,7 @@ fn run(t: &BspToken) -> Option<()> {
                     panel.close();
                     if cfg.slots.has(Card::Midi) {
                         panel.open_settings(t, &mut synth);
+                        panel_hold = false;
                     }
                     redraw = true;
                 }
@@ -1693,7 +1701,7 @@ fn run(t: &BspToken) -> Option<()> {
         }
         // Apple 을 돌린다. 메뉴가 열려 있거나 멈춤이면 선다. 소리는 마지막 프레임 것
         // 메뉴나 창이 떠 있어도 Apple 은 계속 돈다 (키는 메뉴가 받음). 멈춤은 부팅 - 멈춤으로
-        let running = !paused;
+        let running = !paused && !(panel_hold && panel.is_open());
         let mut samples = 800;
         // MIDI 음원: 카드를 꽂았거나 믹서가 열려 있을 때. 합성(일꾼)과 Apple(이 코어)을 함께 돌린다
         let midi_card = midi_slot(on_gs, &cfg);
@@ -1715,7 +1723,7 @@ fn run(t: &BspToken) -> Option<()> {
                 synth.step(t, &mut files, u, hal::time::tsc() + frame / 4);
             }
         }
-        let synth_on = (midi_card && running) || panel.busy();
+        let synth_on = (midi_card && !paused) || panel.busy();
         let mut midi_bytes = [0u8; 1024];
         let mut midi_len = 0;
         let card_off = synth.card_off;
@@ -1780,6 +1788,9 @@ fn run(t: &BspToken) -> Option<()> {
                 mb_buf[..samples].fill(0);
             }
         });
+        if midi_len > 0 {
+            midi_seen = Some(n);
+        }
         if !synth.card_off {
             synth.push(&midi_bytes[..midi_len]);
         }
@@ -1791,9 +1802,7 @@ fn run(t: &BspToken) -> Option<()> {
                     false => keep_player(&mut cfg, &mut player_mix, &s),
                 }
             }
-            if got.redraw {
-                redraw = true;
-            }
+            panel_dirty |= got.redraw;
         }
         synth_n = samples;
         if cfg.drive_sound && running {
@@ -1897,8 +1906,11 @@ fn run(t: &BspToken) -> Option<()> {
             }
             _ => apple.frame().as_chunks::<8>().0.iter().fold(0, |h, b| mix(h, u64::from_le_bytes(*b))),
         };
-        let full = redraw || wlan.is_open() || debug.is_open() || help.is_some() || panel.is_open() || input.is_open() || mixer_win.is_open() || (cpu_view && fresh) || (status_screen && n.is_multiple_of(6)) || ((note_left > 0 || tapes.visible() || (menus.open && !status_screen)) && print != shown);
-        if full || (!status_screen && !menus.open && print != shown) {
+        // MIDI 창: 바뀐 것이 있을 때만, 1초에 20번까지. 화면 전체를 내보내는 일이라 장마다 하면 코어 하나를 다 쓴다
+        let panel_due = panel.is_open() && n.is_multiple_of(3) && (panel_dirty || panel.animating() || print != shown);
+        panel_dirty &= !panel_due && panel.is_open();
+        let full = redraw || wlan.is_open() || debug.is_open() || help.is_some() || panel_due || input.is_open() || mixer_win.is_open() || (cpu_view && fresh) || (status_screen && n.is_multiple_of(6)) || ((note_left > 0 || tapes.visible() || (menus.open && !status_screen)) && print != shown);
+        if full || (!status_screen && !menus.open && !panel.is_open() && print != shown) {
             if status_screen {
                 draw(&mut c, &status, &sound.line(), usb.as_ref(), &typed, last_key, &cfg.hotkeys);
             } else {

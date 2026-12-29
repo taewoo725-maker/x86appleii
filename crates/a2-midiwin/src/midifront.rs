@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! MIDI 전면창 — MIDI 설정·MIDI 믹서와 별개의 창. 단축키(F9)·메뉴로 열고, 꽂힌 음원마다 탭 하나,
 //! 탭을 고르면 그 음원의 전면판이 나온다. 전면판 그림은 USB `Icons\MidiPanel\` 의 PNG (마스터님 그림 `전면패널_900x200`);
 //! 없으면 기종 이름만 보인다. F2: SC-55 는 LCD 글자·막대 점 그림을 코어에서 읽어 그리고, 그림 속 견본 값(LCD 글·VOICES 수)은 지운다.
@@ -1395,7 +1395,10 @@ impl<'a> FrontWin<'a> {
             "Ins 연주 목록 · "
         };
         let hy = y + (TAB_H + PANEL_H) * sc + 4 * sc;
-        let fkw = c.text_s(f, x + (8 + self.foot_pad) * sc, hy, fk, 0x00C8_C8D0, None, sc);
+        // 카드 없이 연 창은 왼쪽 아래 음원 목록을 Home 으로 연다
+        let home = if self.foot_pad > 0 { "Home 음원 목록 · " } else { "" };
+        let hkw = c.text_s(f, x + (8 + self.foot_pad) * sc, hy, home, 0x00C8_C8D0, None, sc);
+        let fkw = hkw + c.text_s(f, x + (8 + self.foot_pad) * sc + hkw, hy, fk, 0x00C8_C8D0, None, sc);
         let hint = fit(f, hint, (w / sc).saturating_sub(16 + 170 + self.foot_pad + fkw / sc));
         let hw = fkw + c.text_s(f, x + (8 + self.foot_pad) * sc + fkw, hy, hint, 0x0096_96A0, None, sc);
         let mut gb = [0u8; 12];

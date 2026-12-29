@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-28
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! F10 메뉴 — 모양은 X86MSX 1.0.2(`shell/src/menurail.rs`: 왼쪽 세로 레일, 그 오른쪽에 열리는 메뉴 칸, 아래 상태판,
 //! 오른쪽 위 이름판), 항목 배치는 마스터님이 정한 다섯 칸(파일·기종·부팅·설정·도움말, 2026-12-27), 단축키는 X86APPLEII 2.9.11. 강조색만 Apple 초록.
 //! 하드웨어에 닿지 않아 호스트에서 시험한다. 아직 없는 기능(새 하드 만들기 등)의 항목은 흐리게 보인다.
@@ -17,7 +17,6 @@ use crate::newdisk::{Kind, NAME_MAX};
 use crate::screen::Monitor;
 use crate::textbuf::Buf;
 use crate::uifont::{Face, Fonts};
-use crate::recent::{self, Recent};
 
 pub mod diskanim;
 pub mod mediawin;
@@ -57,9 +56,10 @@ pub enum Act {
     DriveSound,
     Debugger,
     Mask,
-    /// 이 기종의 슬롯 구성을 따로 남기고 되부르기
-    SaveSlots,
-    LoadSlots,
+    /// 내 구성(기종·카드·디스크·ROM)에 이름을 붙여 저장하는 창 열기
+    SaveSet,
+    /// 저장 창의 이름으로 저장하기
+    MakeSet,
     /// 글자 화면을 `TEXT` 폴더에 글로
     SaveText,
     /// 디스크 고르기 화면에서 고른 파일 넣기 (드라이브 0·1 또는 [`HARDS`], 파일, 넣고 부팅할지)
@@ -152,6 +152,10 @@ pub const DISKS_35: [u8; 2] = [20, 21];
 pub const STATES: u8 = 2;
 /// 붙여넣을 글 파일 목록 번호
 pub const TEXTS: u8 = 3;
+/// 고르기 창의 자리: 이 기종의 ROM 파일
+pub const ROMS: u8 = 23;
+/// 고르기 창의 자리: 이름 붙여 저장한 내 구성
+pub const MYSETS: u8 = 24;
 /// 테이프(.WAV) 목록 번호
 pub const TAPES: u8 = 22;
 
@@ -161,8 +165,6 @@ pub enum Item {
     /// 코어·드라이브가 생기면 될 줄 (지금은 흐림)
     Todo(&'static str, &'static str),
     Sub(&'static str, &'static Menu, &'static str),
-    /// 최근 파일 한 줄 (자리, 몇째). 파일이 없으면 줄도 없음
-    Recent(u8, u8),
     /// 지금 음량 (고를 수 없음)
     Volume,
     Sep,
@@ -175,14 +177,6 @@ use Item::{Run, Sep, Sub, Todo, Volume};
 /// 붙여넣는 동안에는 이 줄이 [`PASTE_STOP`] 이 된다
 const PASTE: &str = "텍스트 붙여넣기… (.TXT .BAS)";
 const PASTE_STOP: &str = "텍스트 붙여넣기 멈춤";
-
-macro_rules! recent_menu {
-    ($n:expr) => {
-        Menu(&[Item::Recent($n, 0), Item::Recent($n, 1), Item::Recent($n, 2), Item::Recent($n, 3), Item::Recent($n, 4), Item::Recent($n, 5), Item::Recent($n, 6), Item::Recent($n, 7)])
-    };
-}
-static RECENTS: [Menu; recent::PLACES] = [recent_menu!(0), recent_menu!(1), recent_menu!(2), recent_menu!(3)];
-const RECENT_ROW: &str = "최근 파일";
 
 static DRIVE3: Menu = Menu(&[
     Run("디스크 넣기… (.DSK .DO .PO .NIB)", Act::Browse(6), ""),
@@ -202,24 +196,6 @@ static DRIVE4: Menu = Menu(&[
     Sep,
     Run("새 디스크 만들기… (.DSK .PO)", Act::NewDisk(3), ""),
 ]);
-static HARD1: Menu = Menu(&[
-    Run("하드 디스크 넣기… (.HDV .PO .2MG)", Act::Browse(HARDS[0]), "Ctrl+F3"),
-    Sub(RECENT_ROW, &RECENTS[2], ""),
-    Run("꺼내기", Act::EjectHard(0), ""),
-    Sep,
-    Run("쓰기 금지", Act::ProtectHard(0), ""),
-    Sep,
-    Run("새 하드 만들기… (10 MB)", Act::NewHard(0), ""),
-]);
-static HARD2: Menu = Menu(&[
-    Run("하드 디스크 넣기… (.HDV .PO .2MG)", Act::Browse(HARDS[1]), "Ctrl+F4"),
-    Sub(RECENT_ROW, &RECENTS[3], ""),
-    Run("꺼내기", Act::EjectHard(1), ""),
-    Sep,
-    Run("쓰기 금지", Act::ProtectHard(1), ""),
-    Sep,
-    Run("새 하드 만들기… (10 MB)", Act::NewHard(1), ""),
-]);
 /// 둘째 Disk II 카드의 드라이브 (1·2번은 디스크 창에서)
 static DRIVES34: Menu = Menu(&[Sub("드라이브 3", &DRIVE3, ""), Sub("드라이브 4", &DRIVE4, "")]);
 static DISK35_1: Menu = Menu(&[
@@ -234,13 +210,13 @@ static DISK35_2: Menu = Menu(&[
     Sep,
     Run("쓰기 금지", Act::Protect35(1), ""),
 ]);
-static HARD: Menu = Menu(&[Sub("하드 디스크 1", &HARD1, "Ctrl+F3"), Sub("하드 디스크 2", &HARD2, "Ctrl+F4")]);
 static FILE: Menu = Menu(&[
     Run("디스크", Act::Browse(0), "F3"),
     Sub("디스크 3·4", &DRIVES34, ""),
     Sub("3.5 디스크", &DISK35_1, ""),
     Run("새 디스크 만들기… (.DSK .PO)", Act::NewDisk(0), ""),
-    Sub("하드 디스크", &HARD, ""),
+    Run("하드 디스크", Act::Browse(HARDS[0]), "Ctrl+F3"),
+    Run("새 하드 만들기… (10 MB)", Act::NewHard(0), ""),
     Run("테이프", Act::Tape, ""),
     Run("디스크 1↔2 맞바꾸기", Act::SwapDisks, ""),
     Sep,
@@ -306,8 +282,9 @@ static MOUSE: Menu = Menu(&[
 static MODEL: Menu = Menu(&[
     Sub("기종 고르기", &MACHINE, ""),
     Run("슬롯 구성…", Act::Configure, ""),
-    Run("내 구성 저장", Act::SaveSlots, ""),
-    Run("내 구성 불러오기", Act::LoadSlots, ""),
+    Run("ROM 고르기…", Act::Browse(ROMS), ""),
+    Run("내 구성 저장…", Act::SaveSet, ""),
+    Run("내 구성 불러오기…", Act::Browse(MYSETS), ""),
     Sep,
     Run("PC 다시 시작", Act::Restart, ""),
     Run("PC 끄기", Act::PowerOff, ""),
@@ -337,27 +314,12 @@ pub static BAR: [(&str, &Menu); 5] = [("파일", &FILE), ("기종", &MODEL), ("�
 
 // ───────── Apple IIgs 의 메뉴: 같은 다섯 칸에서 되는 것만 ─────────
 
-static GS_DISK1: Menu = Menu(&[
-    Run("하드 디스크 넣기… (.PO .HDV .2MG)", Act::Browse(HARDS[0]), "Ctrl+F3"),
-    Sub(RECENT_ROW, &RECENTS[2], ""),
-    Run("꺼내기", Act::EjectHard(0), ""),
-    Sep,
-    Run("쓰기 금지", Act::ProtectHard(0), ""),
-]);
-static GS_DISK2: Menu = Menu(&[
-    Run("하드 디스크 넣기… (.PO .HDV .2MG)", Act::Browse(HARDS[1]), "Ctrl+F4"),
-    Sub(RECENT_ROW, &RECENTS[3], ""),
-    Run("꺼내기", Act::EjectHard(1), ""),
-    Sep,
-    Run("쓰기 금지", Act::ProtectHard(1), ""),
-]);
-static GS_HARD: Menu = Menu(&[Sub("하드 디스크 1", &GS_DISK1, "Ctrl+F3"), Sub("하드 디스크 2", &GS_DISK2, "Ctrl+F4")]);
 static GS_FILE: Menu = Menu(&[
     Run("디스크", Act::Browse(0), "F3"),
     Sub("3.5 디스크 1", &DISK35_1, ""),
     Sub("3.5 디스크 2", &DISK35_2, ""),
     Run("새 디스크 만들기… (.DSK .PO)", Act::NewDisk(0), ""),
-    Sub("하드 디스크", &GS_HARD, ""),
+    Run("하드 디스크", Act::Browse(HARDS[0]), "Ctrl+F3"),
     Run("디스크 1↔2 맞바꾸기", Act::SwapDisks, ""),
     Sep,
     Run("화면 글자 저장 (TXT)", Act::SaveText, ""),
@@ -379,8 +341,8 @@ static GS_MACHINE: Menu = Menu(&[
 static GS_MODEL: Menu = Menu(&[
     Sub("기종 고르기", &GS_MACHINE, ""),
     Run("슬롯 구성…", Act::Configure, ""),
-    Run("내 구성 저장", Act::SaveSlots, ""),
-    Run("내 구성 불러오기", Act::LoadSlots, ""),
+    Run("내 구성 저장…", Act::SaveSet, ""),
+    Run("내 구성 불러오기…", Act::Browse(MYSETS), ""),
     Sep,
     Run("PC 다시 시작", Act::Restart, ""),
     Run("PC 끄기", Act::PowerOff, ""),
@@ -525,7 +487,6 @@ pub struct View<'a> {
     pub active: u8,
     /// 고르기 창의 목록
     pub files: &'a [Name],
-    pub recent: Option<&'a Recent>,
     pub floppy_first: bool,
     pub joystick: Joy,
     pub usb_mouse: bool,
@@ -541,11 +502,6 @@ pub struct View<'a> {
 }
 
 impl View<'_> {
-    fn recent_name(&self, it: &Item) -> Option<Name> {
-        let Item::Recent(p, i) = *it else { return None };
-        self.recent?.get(usize::from(p), usize::from(i))
-    }
-
     /// 켜져 있거나 지금 고른 줄 (앞에 점)
     fn checked(&self, it: &Item) -> bool {
         match *it {
@@ -589,7 +545,7 @@ impl View<'_> {
         let Sub(_, m, _) = it else { return false };
         let is = |list: &[&'static Menu]| list.iter().any(|x| core::ptr::eq(*x, *m));
         let second = self.slots.has_drive(self.system, 2);
-        is(&[&DRIVES34, &DRIVE3, &DRIVE4]) && !second || is(&[&DISK35_1]) && !matches!(self.system, System::CPlus | System::Gs) || is(&[&HARD, &GS_HARD]) && !self.system.is_iic() && !self.has_hard()
+        is(&[&DRIVES34, &DRIVE3, &DRIVE4]) && !second || is(&[&DISK35_1]) && !matches!(self.system, System::CPlus | System::Gs)
     }
 
     fn enabled(&self, it: &Item) -> bool {
@@ -607,17 +563,16 @@ impl View<'_> {
             // MIDI 카드는 슬롯이 있는 기종만. 전면창(F9)은 카드와 상관없는 단독 재생기라 어느 기종에서나 열린다
             Run(_, Act::MidiSelect | Act::MidiMixer, _) => !self.system.is_iic() && self.system != System::Gs,
             // //c 첫 판·Laser 128EX/2 처럼 하드 디스크를 달 수 없으면 `no_hard`
-            Run(_, Act::Browse(d), _) if HARDS.contains(d) => self.can_save && !self.no_hard,
+            Run(_, Act::Browse(d), _) if HARDS.contains(d) => self.can_save && !self.no_hard && (self.system.is_iic() || self.has_hard()),
             Run(_, Act::ProtectHard(_), _) => !self.no_hard,
-            Run(_, Act::NewHard(_), _) => self.can_save && !self.no_hard,
-            Run(_, Act::SaveDiag | Act::Browse(_) | Act::NextDisk(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad | Act::Remember | Act::SaveText | Act::SaveSlots | Act::LoadSlots | Act::Screenshot | Act::VidRec | Act::NewDisk(_), _) => self.can_save,
+            Run(_, Act::NewHard(_), _) => self.can_save && !self.no_hard && (self.system.is_iic() || self.has_hard()),
+            Run(_, Act::SaveDiag | Act::Browse(_) | Act::NextDisk(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad | Act::Remember | Act::SaveText | Act::SaveSet | Act::Screenshot | Act::VidRec | Act::NewDisk(_), _) => self.can_save,
             // 카세트 단자는 ][+ 와 //e 에만
             Run(_, Act::Tape, _) => self.can_save && self.system.has_tape(),
             Run(_, Act::Machine(s), _) => machines::ALL.iter().zip(self.roms).any(|(m, has)| m == s && has),
             Run(_, Act::GsRom3(three), _) => self.gs_roms[usize::from(*three)],
             Run(_, Act::Eject(d), _) => self.drive[usize::from(*d)].is_some(),
             Run(_, Act::EjectHard(u), _) => self.hard[usize::from(*u)].is_some(),
-            Sub(_, m, _) if matches!(m.0[0], Item::Recent(..)) => self.enabled(&m.0[0]),
             Run(_, Act::Eject35(d), _) => self.disk35[usize::from(*d)].is_some(),
             // 게임패드와 마우스는 넘겨받은 USB 에서만 온다
             Run(_, Act::Joystick(Joy::Pad) | Act::UsbMouse, _) => self.can_save,
@@ -625,7 +580,6 @@ impl View<'_> {
             // 마우스가 있는 기종: //c 계열과 IIgs
             Run(_, Act::AppleMouse(_), _) => self.can_save && self.usb_mouse && (self.system.is_iic() || self.system == System::Gs),
             Run(..) | Sub(..) => true,
-            Item::Recent(p, i) => self.can_save && self.recent_name(it).is_some() && !(*p > 1 && self.no_hard) && usize::from(*i) < recent::N,
             Todo(..) | Volume | Sep => false,
         }
     }
@@ -637,7 +591,7 @@ impl View<'_> {
         match *it {
             Run(_, act, k) => self.hotkeys.label(Some(act), k),
             Todo(_, k) | Sub(_, _, k) => self.hotkeys.label(None, k),
-            Item::Recent(..) | Volume | Sep => ComboText::default(),
+            Volume | Sep => ComboText::default(),
         }
     }
 }
@@ -680,6 +634,8 @@ pub struct State {
     pub picker: Option<(u8, usize)>,
     /// 새 디스크 창 (열려 있으면)
     pub new_disk: Option<NewDisk>,
+    /// 내 구성 저장 창 (이름 넣기)
+    pub set_name: Option<SetName>,
     /// 슬롯 구성 창 (열려 있으면)
     slot_win: Option<slotwin::Win>,
     last_new: NewDisk,
@@ -687,6 +643,8 @@ pub struct State {
     pub key_edit: Option<KeyEdit>,
     /// 다른 창에 자리를 내줄 때의 메뉴 자리 (칸이 열렸는지, 깊이) — [`State::resume`]
     kept: (bool, usize),
+    /// 메뉴에서 연 팝업창이 있음: 창이 닫히면 열기 전의 메뉴 자리로 돌아간다
+    back: bool,
 }
 
 /// 새 디스크 창의 내용. 닫아도 형식·이름은 남는다
@@ -748,6 +706,64 @@ impl NewDisk {
     }
 }
 
+/// 내 구성의 이름 칸
+pub const SET_MAX: usize = 40;
+
+/// 내 구성 저장 창의 내용
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SetName {
+    name: [u8; SET_MAX],
+    len: usize,
+    pub note: &'static str,
+}
+
+impl SetName {
+    /// 처음 이름: 드라이브 1(없으면 하드 1)에 든 파일의 이름, 그것도 없으면 `MYSET`
+    fn from_disk(path: Option<&str>) -> Self {
+        let leaf = path.map_or("", |p| p.rsplit(['\\', '/']).next().unwrap_or(p));
+        let stem = leaf.rsplit_once('.').map_or(leaf, |x| x.0);
+        let mut s = Self { name: [0; SET_MAX], len: 0, note: "" };
+        for &c in stem.as_bytes() {
+            if s.len < SET_MAX && Self::allowed(c) {
+                s.name[s.len] = c;
+                s.len += 1;
+            }
+        }
+        while s.len > 0 && s.name[s.len - 1] == b' ' {
+            s.len -= 1;
+        }
+        if s.len == 0 {
+            s.name[..5].copy_from_slice(b"MYSET");
+            s.len = 5;
+        }
+        s
+    }
+
+    fn allowed(c: u8) -> bool {
+        c.is_ascii_alphanumeric() || matches!(c, b' ' | b'-' | b'_' | b'(' | b')')
+    }
+
+    pub fn name(&self) -> &str {
+        core::str::from_utf8(&self.name[..self.len]).unwrap_or("").trim()
+    }
+
+    /// 키 하나. `Esc` 면 `Some(false)`, 저장하라면 `Some(true)`
+    fn key(&mut self, a: u8) -> Option<bool> {
+        match a {
+            0x1B => return Some(false),
+            b'\r' if self.name().is_empty() => self.note = "이름을 넣어 주세요",
+            b'\r' => return Some(true),
+            0x08 | 0x7F => self.len = self.len.saturating_sub(1),
+            c if Self::allowed(c) && self.len < SET_MAX => {
+                self.name[self.len] = c;
+                self.len += 1;
+            }
+            _ => {}
+        }
+        None
+    }
+}
+
 /// 고르기 창에 한 번에 보이는 줄
 const PICK_ROWS: usize = 14;
 
@@ -759,7 +775,7 @@ impl Default for State {
 
 impl State {
     pub const fn new() -> Self {
-        Self { open: false, overlay: false, bar: 0, dropped: false, depth: 0, sel: [0; DEPTH], dialog: None, sys_row: 0, cpu_hot: false, picker: None, new_disk: None, slot_win: None, last_new: NewDisk::new(), key_edit: None, kept: (false, 0) }
+        Self { open: false, overlay: false, bar: 0, dropped: false, depth: 0, sel: [0; DEPTH], dialog: None, sys_row: 0, cpu_hot: false, picker: None, new_disk: None, set_name: None, slot_win: None, last_new: NewDisk::new(), key_edit: None, kept: (false, 0), back: false }
     }
 
     /// `l` 단계에 열린 메뉴
@@ -800,6 +816,7 @@ impl State {
         self.picker = None;
         self.key_edit = None;
         self.slot_win = None;
+        self.set_name = None;
         if let Some(nd) = self.new_disk.take() {
             self.last_new = nd;
         }
@@ -822,6 +839,8 @@ impl State {
             () if self.key_edit.is_some() => Topic::Keys,
             () if self.slot_win.is_some() => Topic::Slots,
             () if self.new_disk.is_some() => Topic::NewDisk,
+            () if self.set_name.is_some() || self.picker.is_some_and(|(d, _)| d == MYSETS) => Topic::MySet,
+            () if self.picker.is_some_and(|(d, _)| d == ROMS) => Topic::Roms,
             () if self.picker.is_some() => Topic::Files,
             () if self.dialog.is_some() => Topic::Info,
             () if self.open => Topic::Menu,
@@ -857,7 +876,23 @@ impl State {
     /// 디스크·테이프 창을 Esc 로 닫으면 그 창을 연 메뉴 자리로
     pub fn resume(&mut self) {
         self.close();
+        self.back = false;
         (self.open, self.dropped, self.depth) = (true, self.kept.0, self.kept.1);
+    }
+
+    /// 팝업창이 닫히면 메뉴로 돌아가야 하는지
+    pub fn going_back(&self) -> bool {
+        self.back
+    }
+
+    /// 돌아가지 않음 (부팅처럼 Apple 화면을 볼 일)
+    pub fn forget(&mut self) {
+        self.back = false;
+    }
+
+    /// 메뉴가 직접 그리는 팝업창이 떠 있음
+    pub fn popup(&self) -> bool {
+        self.open && !self.overlay && (self.slot_win.is_some() || self.picker.is_some() || self.new_disk.is_some() || self.set_name.is_some() || self.key_edit.is_some())
     }
 
     /// 상태 파일·글 고르기 창을 연다
@@ -875,6 +910,7 @@ impl State {
             return None;
         }
         if k == Key::Fn(keys::F10) {
+            self.back = false;
             if self.open {
                 self.close();
             } else {
@@ -916,10 +952,24 @@ impl State {
                 None => None,
             };
         }
+        if let Some(s) = &mut self.set_name {
+            return match s.key(a) {
+                Some(true) => Some(Act::MakeSet),
+                Some(false) => {
+                    self.close();
+                    None
+                }
+                None => None,
+            };
+        }
         if let Some(w) = &mut self.slot_win {
             let event = w.key(a);
             if matches!(event, slotwin::Event::Close | slotwin::Event::Apply(_)) {
                 self.close();
+            }
+            // 적용하면 전원을 다시 켠다: Apple 화면으로
+            if matches!(event, slotwin::Event::Apply(_)) {
+                self.back = false;
             }
             return match event {
                 slotwin::Event::Apply(s) => Some(Act::Plug(s)),
@@ -936,6 +986,10 @@ impl State {
                 }
                 ENTER if sel < n => {
                     self.close();
+                    // 상태 불러오기·글 붙여넣기는 Apple 화면을 볼 일
+                    if drive == STATES || drive == TEXTS || drive == ROMS || drive == MYSETS {
+                        self.back = false;
+                    }
                     return Some(Act::Pick(drive, sel as u16));
                 }
                 UP if n > 0 => (sel + n - 1) % n,
@@ -995,6 +1049,7 @@ impl State {
                 }
                 Run(_, Act::Browse(TEXTS), _) if a == ENTER && v.pasting => return self.run(Act::PasteStop),
                 Run(_, Act::Configure, _) if a == ENTER => {
+                    (self.kept, self.back) = ((self.dropped, self.depth), true);
                     self.dropped = false;
                     let mut inside = [false; 6];
                     for (to, name) in inside.iter_mut().zip(v.drive.iter().chain(&v.hard)) {
@@ -1002,8 +1057,13 @@ impl State {
                     }
                     self.slot_win = Some(slotwin::Win::new(v.system, v.slots).holding(inside, v.protect));
                 }
+                Run(_, Act::SaveSet, _) if a == ENTER && v.enabled(item) => {
+                    (self.kept, self.back) = ((self.dropped, self.depth), true);
+                    self.dropped = false;
+                    self.depth = 0;
+                    self.set_name = Some(SetName::from_disk(v.drive[0].or(v.hard[0])));
+                }
                 Run(_, act, _) if a == ENTER && v.enabled(item) => return self.run(act),
-                Item::Recent(p, i) if a == ENTER && v.enabled(item) => return self.run(Act::Recent(p, i)),
                 _ => {}
             },
             LEFT | ESC => {
@@ -1025,16 +1085,21 @@ impl State {
             Act::System => (self.dialog, self.sys_row) = (Some(Dialog::System), 0),
             Act::About => self.dialog = Some(Dialog::About),
             Act::UsbSize => self.dialog = Some(Dialog::Usb),
-            Act::EditKeys => self.key_edit = Some(KeyEdit::new()),
+            Act::EditKeys => {
+                (self.kept, self.back) = ((self.dropped, self.depth), true);
+                self.key_edit = Some(KeyEdit::new());
+            }
             Act::NewDisk(d) => {
+                (self.kept, self.back) = ((self.dropped, self.depth), true);
                 self.dropped = false;
                 self.depth = 0;
                 self.new_disk = Some(NewDisk { after: d + 1, field: 0, note: "", ..self.last_new });
             }
             // 음량·화면·속도는 바꾸면서 메뉴를 그대로 둔다
             Act::VolUp | Act::VolDown | Act::Mute | Act::DriveSound | Act::Speed(_) | Act::Monitor(_) | Act::Scanlines | Act::Mask | Act::Protect(_) | Act::ProtectHard(_) | Act::Protect35(_) | Act::Remember | Act::CapsLock | Act::FloppyFirst | Act::KeepState | Act::Joystick(_) | Act::UsbMouse | Act::AppleMouse(_) => return Some(act),
-            Act::Restart | Act::PowerOff | Act::SaveDiag | Act::Pause | Act::Reset | Act::PowerCycle | Act::StatusScreen | Act::Browse(_) | Act::Resume | Act::Pick(..) | Act::NextDisk(_) | Act::Insert(..) | Act::Recent(..) | Act::Eject(_) | Act::EjectHard(_) | Act::Eject35(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad | Act::NewHard(_) | Act::SaveSlots | Act::LoadSlots | Act::Debugger | Act::SwapDisks | Act::SaveText | Act::Screenshot | Act::VidRec | Act::MakeDisk | Act::PasteStop | Act::Machine(_) | Act::Tape | Act::GsMemory(_) | Act::GsRom3(_) | Act::GrowUsb | Act::Configure | Act::Plug(_) | Act::MidiSelect | Act::MidiFront | Act::MidiMixer | Act::Mixer | Act::InputWin(_) | Act::NetWifi => {
+            Act::Restart | Act::PowerOff | Act::SaveDiag | Act::Pause | Act::Reset | Act::PowerCycle | Act::StatusScreen | Act::Browse(_) | Act::Resume | Act::Pick(..) | Act::NextDisk(_) | Act::Insert(..) | Act::Recent(..) | Act::Eject(_) | Act::EjectHard(_) | Act::Eject35(_) | Act::QuickSave | Act::SaveState | Act::QuickLoad | Act::NewHard(_) | Act::SaveSet | Act::MakeSet | Act::Debugger | Act::SwapDisks | Act::SaveText | Act::Screenshot | Act::VidRec | Act::MakeDisk | Act::PasteStop | Act::Machine(_) | Act::Tape | Act::GsMemory(_) | Act::GsRom3(_) | Act::GrowUsb | Act::Configure | Act::Plug(_) | Act::MidiSelect | Act::MidiFront | Act::MidiMixer | Act::Mixer | Act::InputWin(_) | Act::NetWifi => {
                 self.kept = (self.dropped, self.depth);
+                self.back = matches!(act, Act::Browse(_) | Act::Tape | Act::MidiSelect | Act::MidiFront | Act::MidiMixer | Act::Mixer | Act::InputWin(_) | Act::NetWifi | Act::Debugger);
                 self.close();
                 return Some(act);
             }
@@ -1233,9 +1298,6 @@ impl Draw<'_, '_, '_> {
         if v.hidden(it) {
             return 0;
         }
-        if matches!(it, Item::Recent(..)) && v.recent_name(it).is_none() {
-            return 0;
-        }
         self.p(if matches!(it, Sep) { 9 } else { 31 })
     }
 
@@ -1249,12 +1311,6 @@ impl Draw<'_, '_, '_> {
             let (label, extra) = match *it {
                 Run(l, ..) | Todo(l, _) | Sub(l, ..) => (l, if key.as_str().is_empty() { 0 } else { self.width(Face::Regular, key.as_str(), 12) + self.p(20) }),
                 Volume => ("음량", self.width(Face::Regular, "100%", 12) + self.p(16)),
-                Item::Recent(..) => {
-                    // 긴 이름은 잘라 보인다
-                    let n = v.recent_name(it).map_or(0, |n| self.width(Face::Semi, n.leaf(), 14));
-                    w = w.max(n.min(self.p(340)) + self.p(30));
-                    continue;
-                }
                 Sep => continue,
             };
             w = w.max(self.width(Face::Semi, label, 14) + extra + self.p(60));
@@ -1270,7 +1326,6 @@ impl Draw<'_, '_, '_> {
             if h == 0 {
                 continue;
             }
-            let recent = v.recent_name(it);
             if matches!(it, Sep) {
                 self.c.rect(r.x + self.p(12), y + h / 2, r.w.saturating_sub(self.p(24)), self.line(), LINE);
                 y += h;
@@ -1307,7 +1362,6 @@ impl Draw<'_, '_, '_> {
                 Run(_, Act::Browse(TEXTS), _) if v.pasting => (PASTE_STOP, key.as_str()),
                 Run(l, ..) | Todo(l, _) | Sub(l, ..) => (l, key.as_str()),
                 Volume => ("음량", percent(v.volume, &mut num)),
-                Item::Recent(..) => (recent.as_ref().map_or("", |n| n.leaf()), ""),
                 Sep => ("", ""),
             };
             let arrow = if matches!(it, Sub(..)) { self.p(16) } else { 0 };
@@ -1455,6 +1509,8 @@ impl Draw<'_, '_, '_> {
             d if HARDS.contains(&d) => (if d == HARDS[0] { "하드 디스크 1에 넣을 이미지" } else { "하드 디스크 2에 넣을 이미지" }, "USB 의 Storage Device\\HARDDISK 폴더에 .HDV .PO .2MG 파일이 없습니다", "Enter 넣기 · ← → 쪽 넘기기 · Esc 닫기"),
             TAPES => ("넣을 테이프", "USB 의 Storage Device\\CAS 폴더에 .WAV 파일이 없습니다", "Enter 넣기 · ← → 쪽 넘기기 · Esc 돌아가기"),
             d if DISKS_35.contains(&d) => ("3.5 드라이브에 넣을 디스크", "USB 의 Storage Device\\DISK 폴더에 800 KB 디스크(.PO .2MG .DSK)가 없습니다", "Enter 넣기 · ← → 쪽 넘기기 · Esc 닫기"),
+            MYSETS => ("내 구성 불러오기", "저장한 내 구성이 없습니다 (기종 메뉴의 내 구성 저장)", "Enter 불러오고 부팅 · ← → 쪽 넘기기 · Esc 돌아가기"),
+            ROMS => ("이 기종에 쓸 ROM", "USB 의 SystemROMS 기종 폴더에 맞는 ROM 이 없습니다", "Enter 고르고 전원 다시 켜기 · Esc 돌아가기"),
             TEXTS => ("붙여넣을 글", "USB 의 TEXT 폴더에 .TXT .BAS 파일이 없습니다", "Enter 붙여넣기 · ← → 쪽 넘기기 · Esc 닫기"),
             _ => ("불러올 상태", "저장한 상태가 없습니다", "Enter 불러오기 · ← → 쪽 넘기기 · Esc 닫기"),
         };
@@ -1480,6 +1536,25 @@ impl Draw<'_, '_, '_> {
 }
 
 impl Draw<'_, '_, '_> {
+    fn set_name(&mut self, s: &SetName) {
+        let (w, rh) = (self.p(620), self.p(34));
+        let h = self.p(56) + rh + self.p(116);
+        let r = Rect { x: self.c.w.saturating_sub(w) / 2, y: self.c.h.saturating_sub(h) / 2, w, h };
+        self.card(r, 16, PANEL);
+        self.text(Face::Bold, r.x + self.p(22), r.y + self.p(12), self.p(30), "내 구성 저장 (Storage Device\\MYSET 폴더)", 17, ACC, w - self.p(44));
+        self.c.rect(r.x + self.p(16), r.y + self.p(48), w - self.p(32), self.line(), LINE);
+        let y = r.y + self.p(56);
+        self.c.rrect(r.x + self.p(10), y, w - self.p(20), rh, self.p(9), ACC);
+        self.text(Face::Semi, r.x + self.p(22), y, rh, "이름", 14, ON_ACC, self.p(110));
+        let vx = r.x + self.p(140);
+        let vw = self.text(Face::Semi, vx, y, rh, s.name(), 14, ON_ACC, w - self.p(180));
+        self.c.rect(vx + vw + self.p(2), y + self.p(8), self.p(2), rh - self.p(16), ON_ACC);
+        let y = y + rh + self.p(8);
+        self.text(Face::Regular, r.x + self.p(22), y, self.p(24), "기종 · 슬롯 카드 · 넣은 디스크와 하드 · ROM 을 담습니다. 같은 이름은 덮어씁니다.", 13, MUTED, w - self.p(44));
+        self.text(Face::Semi, r.x + self.p(22), y + self.p(26), self.p(24), s.note, 13, LED, w - self.p(44));
+        self.text(Face::Regular, r.x + self.p(22), r.y + h - self.p(34), self.p(24), "이름은 그냥 치기 · Backspace 지우기 · Enter 저장 · Esc 닫기", 12, FAINT, w - self.p(44));
+    }
+
     fn new_disk(&mut self, nd: &NewDisk) {
         let (w, rh) = (self.p(620), self.p(34));
         let h = self.p(56) + 3 * rh + self.p(84);
@@ -1559,6 +1634,10 @@ pub fn draw(c: &mut Canvas<'_>, f: &Fonts<'_>, s: &State, v: &View) {
         Draw { c, f, k }.picker(drive, sel, v.files);
         return;
     }
+    if let Some(n) = &s.set_name {
+        Draw { c, f, k }.set_name(n);
+        return;
+    }
     if let Some(nd) = &s.new_disk {
         Draw { c, f, k }.new_disk(nd);
         return;
@@ -1633,8 +1712,8 @@ pub(crate) mod tests {
             m.0.iter().filter_map(|i| match *i { Run(l, ..) | Todo(l, _) | Sub(l, ..) => Some(l), _ => None }).collect()
         }
         assert_eq!(BAR.map(|b| b.0), ["파일", "기종", "부팅", "설정", "도움말"]);
-        assert_eq!(names(&FILE), ["디스크", "디스크 3·4", "3.5 디스크", "새 디스크 만들기… (.DSK .PO)", "하드 디스크", "테이프", "디스크 1↔2 맞바꾸기", "화면 글자 저장 (TXT)", "화면 저장 (PNG)", "영상 녹화 (시작·멈춤)", PASTE]);
-        assert_eq!(names(&MODEL), ["기종 고르기", "슬롯 구성…", "내 구성 저장", "내 구성 불러오기", "PC 다시 시작", "PC 끄기"]);
+        assert_eq!(names(&FILE), ["디스크", "디스크 3·4", "3.5 디스크", "새 디스크 만들기… (.DSK .PO)", "하드 디스크", "새 하드 만들기… (10 MB)", "테이프", "디스크 1↔2 맞바꾸기", "화면 글자 저장 (TXT)", "화면 저장 (PNG)", "영상 녹화 (시작·멈춤)", PASTE]);
+        assert_eq!(names(&MODEL), ["기종 고르기", "슬롯 구성…", "ROM 고르기…", "내 구성 저장…", "내 구성 불러오기…", "PC 다시 시작", "PC 끄기"]);
         assert_eq!(names(&BOOT), ["멈춤 / 계속", "리셋 (Ctrl+Reset)", "콜드 부팅 (전원 다시 켜기)", "빠른 저장", "빠른 불러오기", "상태를 새 파일로 저장", "상태 목록…"]);
         assert_eq!(names(&CONFIG), ["시스템…", "화면", "사운드", "입력 장치", "네트워크", "단축키 변경…"]);
         assert_eq!(names(&HELP), ["X86AppleII 정보", "키 안내", "CPU 상태 보기", "디버거 (6502)", "USB 전체 용량"]);
@@ -1655,8 +1734,9 @@ pub(crate) mod tests {
         for no_hard in [false, true] {
             let v = View { system: System::C, no_hard, ..view() };
             let mut s = opened();
-            let act = [DOWN, DOWN, ENTER, ENTER, ENTER].iter().fold(None, |_, &a| s.key(Key::Ascii(a), &v));
-            assert_eq!(act.is_some(), !no_hard);
+            // 셋째 줄 = 하드 디스크: 누르면 바로 창
+            let act = [DOWN, DOWN, ENTER].iter().fold(None, |_, &a| s.key(Key::Ascii(a), &v));
+            assert_eq!(act == Some(Act::Browse(HARDS[0])), !no_hard);
         }
     }
 
@@ -1725,10 +1805,27 @@ pub(crate) mod tests {
 
     #[test]
     fn disabled_rows_never_run() {
+        // 하드를 못 쓰면 그 줄은 몇 번을 내려가 눌러도 나오지 않는다
+        let v = View { system: System::C, no_hard: true, ..view() };
+        for n in 0..12 {
+            let mut s = opened();
+            for _ in 0..n {
+                s.key(Key::Ascii(DOWN), &v);
+            }
+            assert_ne!(s.key(Key::Ascii(ENTER), &v), Some(Act::Browse(HARDS[0])));
+        }
+    }
+
+    /// 메뉴에서 연 창은 닫으면 그 메뉴 자리로
+    #[test]
+    fn popup_returns_to_menu() {
         let mut s = opened();
-        // 하드 디스크 1: 빈 채로는 꺼내기가 흐려 넣기 다음이 쓰기 금지
-        assert_eq!(keys(&mut s, &[DOWN, DOWN, ENTER, ENTER, DOWN, ENTER]), Some(Act::ProtectHard(0)));
-        assert!(s.open);
+        let at = (s.dropped, s.depth, s.sel[0]);
+        assert_eq!(keys(&mut s, &[ENTER]), Some(Act::Browse(0)));
+        assert!(s.going_back() && !s.open);
+        s.resume();
+        assert_eq!((s.dropped, s.depth, s.sel[0]), at);
+        assert!(s.open && !s.going_back());
     }
 
     #[test]
@@ -1790,27 +1887,6 @@ pub(crate) mod tests {
         assert!(!s.open);
     }
 
-    /// 최근 파일이 있으면 칸이 열리고, 그 줄을 고른다
-    #[test]
-    fn recent_rows() {
-        let mut r = Recent::new();
-        r.add(2, Name::new("GAMES/a.hdv").unwrap());
-        r.add(2, Name::new("b.po").unwrap());
-        let v = View { recent: Some(&r), ..view() };
-        let mut s = State::new();
-        s.key(Key::Fn(keys::F10), &v);
-        for a in [DOWN, DOWN, ENTER, ENTER, DOWN, ENTER] {
-            assert_eq!(s.key(Key::Ascii(a), &v), None);
-        }
-        assert_eq!(s.depth, 3);
-        // 두 줄뿐이라 두 번 내려가면 처음으로
-        for a in [DOWN, DOWN, DOWN] {
-            s.key(Key::Ascii(a), &v);
-        }
-        assert_eq!(s.key(Key::Ascii(ENTER), &v), Some(Act::Recent(2, 1)));
-        assert!(!s.open);
-    }
-
     #[test]
     fn overlay_takes_menu_place() {
         let mut s = opened();
@@ -1819,6 +1895,18 @@ pub(crate) mod tests {
         assert!(s.open && s.overlay);
         s.done();
         assert!(!s.open && !s.overlay);
+    }
+
+    #[test]
+    fn set_name_dialog() {
+        let s = SetName::from_disk(Some("0:\\DISKS\\Lode Runner (1983).dsk"));
+        assert_eq!(s.name(), "Lode Runner (1983)");
+        let mut s = SetName::from_disk(None);
+        assert_eq!(s.name(), "MYSET");
+        assert_eq!(s.key(b'2'), None);
+        assert_eq!(s.key(b'\r'), Some(true));
+        assert_eq!(s.name(), "MYSET2");
+        assert_eq!(s.key(0x1B), Some(false));
     }
 
     #[test]
@@ -1856,7 +1944,7 @@ pub(crate) mod tests {
                     Run(label, act, _) => assert!(!gs_lacks(*act), "{label}"),
                     Sub(_, s, _) => walk(s),
                     Todo(label, _) => panic!("흐린 줄: {label}"),
-                    Item::Recent(..) | Volume | Sep => {}
+                    Volume | Sep => {}
                 }
             }
         }

@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-28
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 설정 파일과 상태 파일을 USB 에 쓰고 읽는다. 형식은 라이브러리의 `config`·`statefile`.
 
 use crate::disks::{Disks, Note};
@@ -9,11 +9,13 @@ use a2_core::slots::{Card, Slots};
 use a2_core::state::StateError;
 use a2_shell::config::{self, Config};
 use a2_shell::disklist::Name;
+use a2_shell::gsnv;
 use a2_shell::machines;
 use a2_shell::png;
 use a2_shell::recent::{self, Recent};
 use a2_shell::screen::Monitor;
 use a2_shell::statefile::{self, Head};
+use a2_shell::tapelist;
 use core::fmt::Write;
 use hal::BspToken;
 use io_boot::Storage;
@@ -22,10 +24,13 @@ use io_svc::status;
 /// 설정이 바뀐 뒤 이만큼(프레임) 그대로면 쓴다
 const SETTLE: u32 = 120;
 
-fn slots_path(system: System) -> crate::Line {
-    let mut p = crate::Line::new();
-    let _ = write!(p, "{}/MYSLOTS.INI", machines::info(system).ini_dir);
-    p
+/// 이름 붙인 내 구성이 있는 폴더
+pub const SET_DIR: &str = "Storage Device/MYSET";
+
+fn set_path(name: &str) -> a2_shell::disklist::Path {
+    let mut file = crate::Line::new();
+    let _ = write!(file, "{name}.ini");
+    a2_shell::disklist::Path::new(SET_DIR, file.as_str())
 }
 
 pub struct Store {
@@ -96,9 +101,34 @@ impl Store {
         }
         self.recent_at = None;
         let n = self.recent.write(self.new);
-        let ok = files.mkdirs(st, &["INI"]) && files.write(st, recent::PATH, &self.new[..n]);
+        let ok = files.mkdirs(st, &["SystemROMS", "SystemROMS/Common"]) && files.write(st, recent::PATH, &self.new[..n]);
         crate::diag_note(format_args!("recent: save {}", if ok { "OK" } else { "FAILED" }));
         if ok { "" } else { "최근 파일 목록 저장 실패" }
+    }
+
+    /// 예전 `INI` 폴더의 파일을 `SystemROMS` 의 기종 폴더로 (켤 때 한 번). 새 파일이 이미 있으면 손대지 않고, 예전 파일은 남는다
+    pub fn migrate(&mut self, files: &mut Files, st: &mut Storage) {
+        let mut moved = 0;
+        for system in machines::ALL {
+            let m = machines::info(system);
+            let mut old = crate::Line::new();
+            let _ = write!(old, "{}/settings.ini", m.old_dir);
+            moved += self.copy_once(files, st, m.ini_dir, old.as_str(), m.settings);
+        }
+        moved += self.copy_once(files, st, "SystemROMS/Common", recent::OLD_PATH, recent::PATH);
+        moved += self.copy_once(files, st, "SystemROMS/Common", tapelist::OLD_PATH, tapelist::PATH);
+        moved += self.copy_once(files, st, gsnv::DIRS[1], gsnv::OLD_PATH, gsnv::PATH);
+        if moved != 0 {
+            crate::diag_note(format_args!("config: {moved} files moved from INI to SystemROMS"));
+        }
+    }
+
+    fn copy_once(&mut self, files: &mut Files, st: &mut Storage, dir: &str, old: &str, new: &str) -> u32 {
+        if files.read(st, new, self.state) != Err(status::NOT_FOUND) {
+            return 0;
+        }
+        let Ok(n) = files.read(st, old, self.state) else { return 0 };
+        u32::from(files.mkdirs(st, &["SystemROMS", dir]) && files.write(st, new, &self.state[..n]))
     }
 
     /// 공통 설정, 그다음 그 기종의 설정 (없는 파일은 처음 값). ROM 이 없는 기종이면 ][+
@@ -113,25 +143,42 @@ impl Store {
         c
     }
 
-    /// 지금 슬롯 구성을 이 기종의 `MYSLOTS.INI` 에
-    pub fn save_slots(&mut self, files: &mut Files, st: &mut Storage, c: Config) -> Note {
-        let m = machines::info(c.system);
-        let path = slots_path(c.system);
-        let n = c.write_machine(&[], self.new);
-        if files.mkdirs(st, &["INI", m.ini_dir]) && files.write(st, path.as_str(), &self.new[..n]) { "내 구성을 저장했습니다" } else { "내 구성 저장 실패" }
+    /// 지금 구성(기종·카드·디스크·ROM)을 `name` 으로
+    pub fn save_set(&mut self, files: &mut Files, st: &mut Storage, c: Config, name: &str) -> Note {
+        let mut head = crate::Line::new();
+        let _ = write!(head, "Machine={}\r\n", machines::info(c.system).id);
+        let h = head.as_str().len();
+        self.new[..h].copy_from_slice(head.as_str().as_bytes());
+        let n = h + c.write_machine(&[], &mut self.new[h..]);
+        if files.mkdirs(st, &["Storage Device", SET_DIR]) && files.write(st, set_path(name).as_str(), &self.new[..n]) { "내 구성을 저장했습니다" } else { "내 구성 저장 실패" }
     }
 
-    /// `MYSLOTS.INI` 의 슬롯 구성
-    pub fn load_slots(&mut self, files: &mut Files, st: &mut Storage, mut c: Config) -> Result<Slots, Note> {
-        match files.read(st, slots_path(c.system).as_str(), self.old) {
-            Ok(n) => {
-                c.slots = Slots::recommended(c.system);
-                c.parse(&self.old[..n]);
-                Ok(c.slots.sane(c.system))
+    /// 저장해 둔 내 구성의 이름들 (확장자 없이)
+    pub fn scan_sets(files: &mut Files, st: &mut Storage, list: &mut a2_shell::disklist::List) {
+        list.clear();
+        // 폴더가 없으면 빈 목록
+        let _ = files.list(st, SET_DIR, |n, _| {
+            if n.len() > 4
+                && let Some(stem) = n.get(..n.len() - 4)
+                && n[stem.len()..].eq_ignore_ascii_case(".ini")
+                && let Some(name) = Name::new(stem)
+            {
+                list.add(name);
             }
-            Err(status::NOT_FOUND) => Err("저장한 구성이 없습니다"),
-            Err(_) => Err("내 구성을 읽지 못했습니다"),
-        }
+        });
+    }
+
+    /// 내 구성의 기종
+    pub fn set_system(&mut self, files: &mut Files, st: &mut Storage, name: &str) -> Option<System> {
+        let n = files.read(st, set_path(name).as_str(), self.old).ok()?;
+        core::str::from_utf8(&self.old[..n]).ok()?.lines().find_map(|l| l.trim().strip_prefix("Machine=")).and_then(machines::of_id)
+    }
+
+    /// 내 구성을 그 기종의 설정 파일로 옮겨 적는다 (이어서 [`Self::load_machine`])
+    pub fn use_set(&mut self, files: &mut Files, st: &mut Storage, name: &str, system: System) -> bool {
+        let m = machines::info(system);
+        let Ok(n) = files.read(st, set_path(name).as_str(), self.state) else { return false };
+        files.mkdirs(st, &["SystemROMS", m.ini_dir]) && files.write(st, m.settings, &self.state[..n])
     }
 
     /// `c.system` 의 드라이브 설정을 읽는다
@@ -144,6 +191,7 @@ impl Store {
         (c.d35_protect, c.d35) = ([false; 2], [None; 2]);
         c.slots = Slots::recommended(c.system);
         c.keep_state = false;
+        c.rom_file = None;
         self.parse_file(files, st, machines::info(c.system).settings, c);
         c.slots = c.slots.sane(c.system);
     }
@@ -186,7 +234,7 @@ impl Store {
         }
         self.keep(c);
         let m = machines::info(c.system);
-        let mut ok = files.mkdirs(st, &["INI", m.ini_dir]);
+        let mut ok = files.mkdirs(st, &["SystemROMS", m.ini_dir]);
         for (path, common) in [(config::COMMON_PATH, true), (m.settings, false)] {
             let old = match files.read(st, path, self.old) {
                 Ok(n) => n,

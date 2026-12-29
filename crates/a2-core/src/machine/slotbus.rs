@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-28
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 슬롯에 꽂힌 카드와 버스를 잇는다: `$C080~$C0FF`(장치), `$C100~$C7FF`(펌웨어), 보조 메모리의 뱅크, Z80 이 버스를 쥔 동안.
 //! 빈 슬롯은 떠 있는 버스로 읽힌다.
 
@@ -50,6 +50,12 @@ impl Hw {
                 Some(0)
             }
             Card::Midi => self.cards.midi.io(lo & 15, write, v, self.cycles),
+            // 읽어도 써도 모드가 바뀐다. 자료는 없다
+            Card::Phasor => {
+                let n = self.mb_board(slot);
+                self.cards.mb[n].mode(lo, self.cycles, self.frame_start);
+                None
+            }
             Card::Uthernet if lo & 15 >= 4 && lo & 15 < 8 => self.cards.net.io(lo & 3, write, v),
             Card::Printer if write && lo & 15 == 0 => {
                 self.cards.out[0].put(v);
@@ -73,8 +79,8 @@ impl Hw {
             // 대체 ROM 은 첫 카드만 부팅한다
             Card::DiskII if self.real_disk_rom || self.slots.disk_slot() == Some(slot) && self.disk.d[0].loaded => self.disk_rom[usize::from(a & 0xFF)],
             Card::HardDisk if self.hdd.present() => self.hdd.rom[usize::from(a & 0xFF)],
-            Card::Mockingboard => {
-                let n = self.mb_index(slot);
+            Card::Mockingboard | Card::Phasor => {
+                let n = self.mb_board(slot);
                 self.cards.mb[n].read(a as u8, self.cycles)
             }
             Card::Videx if self.cards.vx.ready() => self.cards.vx.slot_rom(a as u8),
@@ -83,9 +89,11 @@ impl Hw {
         }
     }
 
-    /// 그 슬롯의 Mockingboard 가 몇 째인지
-    fn mb_index(&self, slot: usize) -> usize {
-        self.slots.card[..slot].iter().filter(|&&c| c == Card::Mockingboard).count().min(1)
+    /// 그 슬롯의 소리 판이 몇 째인지 (종류도 알려 둔다)
+    fn mb_board(&mut self, slot: usize) -> usize {
+        let n = self.slots.card[..slot].iter().filter(|&&c| matches!(c, Card::Mockingboard | Card::Phasor)).count().min(2);
+        self.cards.mb[n].set_phasor(self.slots.card[slot] == Card::Phasor);
+        n
     }
 
     /// 80칸 화면이 보이는 중
@@ -110,8 +118,8 @@ impl Hw {
     pub(super) fn slot_write(&mut self, a: u16, v: u8) {
         let slot = usize::from(a >> 8 & 7);
         match self.slots.card[slot] {
-            Card::Mockingboard => {
-                let n = self.mb_index(slot);
+            Card::Mockingboard | Card::Phasor => {
+                let n = self.mb_board(slot);
                 self.cards.mb[n].write(a as u8, v, self.cycles, self.frame_start);
             }
             Card::Videx => self.cards.vx.select(),
@@ -176,13 +184,13 @@ impl Hw {
 
     /// 시각에 따라 일하거나 버스를 가져가는 카드가 있는지 (명령마다 살펴야 함)
     pub(super) fn cards_live(&self) -> bool {
-        self.slots.card.iter().any(|c| matches!(c, Card::Mockingboard | Card::Mouse | Card::Z80 | Card::Midi))
+        self.slots.card.iter().any(|c| matches!(c, Card::Mockingboard | Card::Phasor | Card::Mouse | Card::Z80 | Card::Midi))
     }
 
     /// 카드들의 인터럽트 선
     pub(super) fn cards_irq(&mut self) -> u8 {
         let mut irq = 0;
-        for n in 0..self.slots.count(Card::Mockingboard) {
+        for n in 0..self.slots.sound_boards() {
             // 두 장 다 시각을 맞춰야 하므로 건너뛰지 않는다
             if self.cards.mb[n].irq(self.cycles) {
                 irq |= IRQ_MB;
@@ -655,6 +663,23 @@ mod tests {
             m.eject_disk(3);
             assert!(m.disk_loaded(1) && !m.disk_loaded(3));
         });
+    }
+
+    /// Phasor 와 Mockingboard 를 함께: `$C0C1` 로 모드를 바꾸고, 판마다 따로
+    #[test]
+    fn phasor_beside_mockingboard() {
+        let mut m = with(System::Plus, &[(Place::Slot(4), Card::Phasor), (Place::Slot(5), Card::Mockingboard)]);
+        assert_eq!(m.hw.slots.sound_boards(), 2);
+        m.hw.slot_io(0xC1, false, 0);
+        // Phasor 모드의 VIA 1 = $C410: 포트 A 방향을 쓰고 되읽기
+        m.hw.slot_write(0xC413, 0x5A);
+        assert_eq!(m.hw.slot_rom(0xC413), 0x5A);
+        m.hw.slot_write(0xC503, 0x21);
+        assert_eq!((m.hw.slot_rom(0xC503), m.hw.slot_rom(0xC413)), (0x21, 0x5A));
+        let mut state = [0; 0x20000];
+        let n = m.save_state(&mut state).expect("상태");
+        assert!(m.load_state(&state[..n]).is_ok());
+        assert_eq!(m.hw.slot_rom(0xC413), 0x5A);
     }
 
     #[test]

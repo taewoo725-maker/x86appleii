@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 슬롯 구성: 어느 슬롯에 무슨 카드가 꽂혀 있는지와 기종마다 고를 수 있는 카드. 꽂힌 카드만 동작한다.
 //! //c·//c+ 는 슬롯이 없어 붙박이 장치를 켜고 끄는 데, IIgs 는 붙박이 장치와 꽂은 카드 고르기에 같은 표를 쓴다.
 
@@ -36,10 +36,12 @@ pub enum Card {
     Midi,
     /// Uthernet II
     Uthernet,
+    /// Applied Engineering Phasor: 열두 음, Mockingboard 호환
+    Phasor,
 }
 
 impl Card {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::None,
         Self::Builtin,
         Self::LanguageCard,
@@ -59,6 +61,7 @@ impl Card {
         Self::Grappler,
         Self::Midi,
         Self::Uthernet,
+        Self::Phasor,
     ];
 
     /// 설정 파일의 이름 (C 판 `machine.ini` 의 이름을 따름)
@@ -83,6 +86,7 @@ impl Card {
             Self::Grappler => "Grappler",
             Self::Midi => "MIDI",
             Self::Uthernet => "Uthernet",
+            Self::Phasor => "Phasor",
         }
     }
 
@@ -118,13 +122,13 @@ impl Default for Slots {
 }
 
 /// 보통 슬롯(1~7)에 꽂을 수 있는 것
-const CARDS: &[Card] = &[Card::None, Card::DiskII, Card::HardDisk, Card::Mockingboard, Card::Mouse, Card::Printer, Card::SuperSerial, Card::Clock, Card::Z80, Card::Grappler, Card::Sam, Card::Midi, Card::Uthernet];
+const CARDS: &[Card] = &[Card::None, Card::DiskII, Card::HardDisk, Card::Mockingboard, Card::Phasor, Card::Mouse, Card::Printer, Card::SuperSerial, Card::Clock, Card::Z80, Card::Grappler, Card::Sam, Card::Midi, Card::Uthernet];
 
 /// ][+ 의 슬롯 3: 80칸 카드도
-const PLUS_SLOT3: &[Card] = &[Card::None, Card::Videx, Card::DiskII, Card::HardDisk, Card::Mockingboard, Card::Mouse, Card::Printer, Card::SuperSerial, Card::Clock, Card::Z80, Card::Grappler, Card::Sam, Card::Midi, Card::Uthernet];
+const PLUS_SLOT3: &[Card] = &[Card::None, Card::Videx, Card::DiskII, Card::HardDisk, Card::Mockingboard, Card::Phasor, Card::Mouse, Card::Printer, Card::SuperSerial, Card::Clock, Card::Z80, Card::Grappler, Card::Sam, Card::Midi, Card::Uthernet];
 
 /// //e 의 슬롯 3
-const E_SLOT3: &[Card] = &[Card::Builtin, Card::DiskII, Card::HardDisk, Card::Mockingboard, Card::Mouse, Card::Printer, Card::SuperSerial, Card::Clock, Card::Z80, Card::Grappler, Card::Sam, Card::Midi, Card::Uthernet];
+const E_SLOT3: &[Card] = &[Card::Builtin, Card::DiskII, Card::HardDisk, Card::Mockingboard, Card::Phasor, Card::Mouse, Card::Printer, Card::SuperSerial, Card::Clock, Card::Z80, Card::Grappler, Card::Sam, Card::Midi, Card::Uthernet];
 
 impl Slots {
     /// 같은 카드를 몇 장까지 꽂는지
@@ -237,6 +241,11 @@ impl Slots {
 
     pub fn has(&self, card: Card) -> bool {
         self.aux == card || self.find(card).is_some()
+    }
+
+    /// 소리 판(Mockingboard·Phasor)의 장수
+    pub fn sound_boards(&self) -> usize {
+        self.count(Card::Mockingboard) + self.count(Card::Phasor)
     }
 
     /// 플로피 드라이브 `d` 를 쓸 수 있는지

@@ -12,6 +12,8 @@ pub enum Topic {
     Menu,
     Slots,
     Files,
+    Roms,
+    MySet,
     NewDisk,
     Keys,
     Info,
@@ -28,7 +30,7 @@ pub enum Topic {
 }
 
 impl Topic {
-    pub const ALL: [Self; 17] = [Self::Apple, Self::Menu, Self::Slots, Self::Files, Self::NewDisk, Self::Keys, Self::Info, Self::DiskPick, Self::HardPick, Self::DiskWin, Self::HardWin, Self::Tape, Self::Debugger, Self::Wifi, Self::Input, Self::Mixer, Self::Midi];
+    pub const ALL: [Self; 19] = [Self::Apple, Self::Menu, Self::Slots, Self::Files, Self::Roms, Self::MySet, Self::NewDisk, Self::Keys, Self::Info, Self::DiskPick, Self::HardPick, Self::DiskWin, Self::HardWin, Self::Tape, Self::Debugger, Self::Wifi, Self::Input, Self::Mixer, Self::Midi];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -36,6 +38,8 @@ impl Topic {
             Self::Menu => "메뉴",
             Self::Slots => "슬롯 구성",
             Self::Files => "파일 고르기",
+            Self::Roms => "ROM 고르기 창",
+            Self::MySet => "내 구성",
             Self::NewDisk => "새 디스크 만들기",
             Self::Keys => "단축키 바꾸기",
             Self::Info => "정보 창",
@@ -62,7 +66,9 @@ impl Topic {
             Self::DiskPick => &[("DOS", "DOS 3.3 디스크. 옛 게임과 BASIC 프로그램,"), ("", "CATALOG 로 내용을 봅니다."), ("ProDOS", "DOS 다음의 운영체제. 폴더를 쓰며 //e·//c"), ("", "프로그램이 많습니다. CAT 으로 봅니다."), ("Pascal", "UCSD Pascal 용 디스크"), ("CP/M", "Z80 카드를 꽂아야 부팅합니다."), ("그 밖", "자체 부팅하는 게임 등 (목록에는 -)"), ("파일 형식", ".dsk .do .po .nib, 복사 방지 .woz,"), ("", "압축 .gz (읽기 전용)"), ("쓰는 법", "넣고 부팅을 고르면 그 디스크로 켜집니다."), ("", "실행 중 바꿔 넣을 때는 넣기만 합니다."), ("", "바뀐 내용은 그 파일에 저장됩니다.")],
             Self::HardPick => &[("이미지 하드", "HARDDISK 폴더의 .hdv .po .2mg 파일."), ("", "파일 하나가 하드 한 대입니다."), ("가상 하드", "VMFolder 안의 폴더를 하드로 씁니다."), ("", "PC 에서 파일을 넣어 주고받기 편합니다."), ("부팅", "ProDOS 와 BASIC.SYSTEM 이 있어야 켜집니다."), ("주의", "GS/OS 는 가상 하드에서 돌지 않습니다."), ("", "이미지 하드를 쓰십시오.")],
             Self::DiskWin => &[("드라이브", "Apple 의 5.25 플로피 두 대입니다."), ("", "보통 1번에서 부팅합니다."), ("넣기", "디스크 보관함에서 골라 끼웁니다."), ("디스크 교체", "프로그램이 다음 장을 달라고 하면"), ("", "같은 드라이브에 넣거나 다음 디스크를 씁니다."), ("쓰기 보호", "켜면 디스크 내용이 바뀌지 않습니다."), ("실행", "리셋하고 실행은 넣은 디스크로 켭니다.")],
-            Self::HardWin => &[("하드 디스크", "플로피보다 크고 빠른 저장 장치 두 대."), ("", "하드 디스크 카드(//c 는 SmartPort)가 필요합니다."), ("이미지·가상", "이미지 파일을 넣거나, USB 폴더를"), ("", "하드처럼 연결할 수 있습니다."), ("새 하드", "파일 ▸ 하드 디스크에서 10 MB 빈 하드를"), ("", "만듭니다. 운영체제는 따로 복사합니다.")],
+            Self::Roms => &[("ROM", "컴퓨터에 처음부터 들어 있는 프로그램입니다."), ("", "같은 기종도 판마다 조금씩 다릅니다."), ("목록", "SystemROMS 의 기종 폴더와 Common 에서"), ("", "이 기종에 맞는 파일만 보입니다."), ("자동", "정해진 파일 이름을 차례로 찾아 씁니다."), ("저장", "고른 것은 기종마다 따로 남습니다.")],
+            Self::MySet => &[("내 구성", "컴퓨터를 켜기 전의 준비 상태를"), ("", "이름 붙여 남겨 두는 것입니다."), ("담는 것", "기종, 슬롯 카드, 넣은 디스크와 하드,"), ("", "고른 ROM."), ("불러오기", "고르면 그 기종으로 바꾸고 부팅합니다."), ("상태 저장", "실행 중인 순간을 남기는 것은 부팅 메뉴의"), ("", "상태 저장입니다.")],
+            Self::HardWin => &[("하드 디스크", "플로피보다 크고 빠른 저장 장치 두 대."), ("", "하드 디스크 카드(//c 는 SmartPort)가 필요합니다."), ("이미지·가상", "이미지 파일을 넣거나, USB 폴더를"), ("", "하드처럼 연결할 수 있습니다."), ("새 하드", "파일 메뉴의 새 하드 만들기로 10 MB 빈 하드를"), ("", "만듭니다. 운영체제는 따로 복사합니다.")],
             Self::Tape => &[("카세트", "디스크가 나오기 전의 저장 장치입니다."), ("", "소리(.wav) 파일이 테이프입니다."), ("읽기", "재생을 누르고 BASIC 에서 LOAD 를 칩니다."), ("쓰기", "녹음을 누르고 BASIC 에서 SAVE 를 칩니다."), ("빠르게", "읽고 쓸 때 최대 속도를 켜면 금방 끝납니다.")],
             Self::NewDisk => &[("새 디스크", "빈 140 KB 플로피 파일을 만듭니다."), ("DOS 3.3", "저장용 디스크. 부팅은 안 됩니다."), ("ProDOS", "빈 ProDOS 볼륨. 부팅은 안 됩니다."), ("빈 디스크", "포맷하지 않은 상태. INIT 등으로 씁니다."), ("어디에", "Storage Device 의 DISK 폴더에 생깁니다.")],
             Self::Keys => &[("단축키", "자주 쓰는 일에 원하는 키를 붙입니다."), ("", "같은 키를 두 곳에 쓸 수는 없습니다."), ("저장", "바꾼 키는 설정 파일에 남습니다.")],

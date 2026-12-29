@@ -1,13 +1,14 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 드라이브마다 최근에 넣은 파일 8개 (X86MSX `recent.rs` 처럼 새 것이 맨 위, 같은 것은 맨 위로).
-//! USB 의 `INI/RECENT.INI` 에 `Drive1_0=0:\DISKS\폴더\이름` 꼴로 남긴다. 모든 기종이 함께 쓴다.
+//! USB 의 `SystemROMS/Common/RECENT.INI` 에 `Drive1_0=0:\DISKS\폴더\이름` 꼴로 남긴다. 모든 기종이 함께 쓴다.
 
 use crate::config;
 use crate::disklist::Name;
 use crate::folders;
 use core::fmt::Write;
 
-pub const PATH: &str = "INI/RECENT.INI";
+pub const PATH: &str = "SystemROMS/Common/RECENT.INI";
+pub const OLD_PATH: &str = "INI/RECENT.INI";
 /// 자리마다 개수
 pub const N: usize = 8;
 /// 자리: 드라이브 1·2, 하드 디스크 1·2

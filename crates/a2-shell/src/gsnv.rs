@@ -1,9 +1,10 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
-//! IIgs 의 지워지지 않는 것: 제어판 설정(배터리 RAM 256 바이트)과 시계. 파일 `INI/APPLE2GS/BRAM.BIN`.
+// made in Kim.T.W. 수정일 : 2026-12-29
+//! IIgs 의 지워지지 않는 것: 제어판 설정(배터리 RAM 256 바이트)과 시계. 파일 `SystemROMS/Apple IIgs/BRAM.BIN`.
 //! 시계는 PC 시계와의 차이(초)만 남긴다 — 꺼 둔 동안에도 시간이 간다.
 
-pub const DIRS: [&str; 2] = ["INI", "INI/APPLE2GS"];
-pub const PATH: &str = "INI/APPLE2GS/BRAM.BIN";
+pub const DIRS: [&str; 2] = ["SystemROMS", "SystemROMS/Apple IIgs"];
+pub const PATH: &str = "SystemROMS/Apple IIgs/BRAM.BIN";
+pub const OLD_PATH: &str = "INI/APPLE2GS/BRAM.BIN";
 /// 표시 4 + 배터리 RAM 256 + 시계 차이 8
 pub const SIZE: usize = 268;
 const MAGIC: &[u8; 4] = b"A2GS";

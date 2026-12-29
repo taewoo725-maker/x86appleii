@@ -1,10 +1,11 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
-//! 테이프 창이 기억하는 것(최근 테이프, 소리, 빠르게)과 파일 이름 규칙. `INI/TAPES.INI` 에 따로 둔다 (기종과 상관없음).
+// made in Kim.T.W. 수정일 : 2026-12-29
+//! 테이프 창이 기억하는 것(최근 테이프, 소리, 빠르게)과 파일 이름 규칙. `SystemROMS/Common/TAPES.INI` 에 따로 둔다 (기종과 상관없음).
 
 use crate::disklist::Name;
 use core::fmt::Write;
 
-pub const PATH: &str = "INI/TAPES.INI";
+pub const PATH: &str = "SystemROMS/Common/TAPES.INI";
+pub const OLD_PATH: &str = "INI/TAPES.INI";
 /// 꽂이에 보이는 최근 테이프 수
 pub const RECENT: usize = 8;
 /// [`PATH`] 크기 한도

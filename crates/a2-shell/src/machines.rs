@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 기종(Apple ][+, //e, //e Enhanced, //c, //c+, IIgs, Laser 128)마다 다른 것: 이름, C 판과 같은 폴더 이름, ROM 파일 이름과 내용 확인.
 
 use a2_core::machine::System;
@@ -14,6 +14,8 @@ pub struct Info {
     /// `SystemROMS` 아래 이 기종의 ROM 폴더
     pub rom_dir: &'static str,
     pub settings: &'static str,
+    /// 예전 판이 설정을 두던 폴더 (`INI/<기종>`): 켤 때 새 폴더로 한 번 옮겨 적는다
+    pub old_dir: &'static str,
     pub states: &'static str,
     /// 한 파일 ROM 이름 (앞의 것부터, 내용이 맞는 것)
     pub roms: &'static [&'static str],
@@ -26,9 +28,10 @@ pub struct Info {
 const PLUS: Info = Info {
     id: "APPLE2P",
     name: "Apple ][+",
-    ini_dir: "INI/APPLE2P",
+    ini_dir: "SystemROMS/Apple II+",
     rom_dir: "Apple II+",
-    settings: "INI/APPLE2P/settings.ini",
+    settings: "SystemROMS/Apple II+/Apple II+.ini",
+    old_dir: "INI/APPLE2P",
     states: "STATES/APPLE2P",
     roms: &["APPLE2P.ROM", "APPLE2PLUS.ROM", "Apple2_Plus.rom", "APPLE2+.ROM"],
     chips: None,
@@ -37,9 +40,10 @@ const PLUS: Info = Info {
 const ORIGINAL: Info = Info {
     id: "APPLE2",
     name: "Apple ][",
-    ini_dir: "INI/APPLE2",
+    ini_dir: "SystemROMS/Apple II",
     rom_dir: "Apple II",
-    settings: "INI/APPLE2/settings.ini",
+    settings: "SystemROMS/Apple II/Apple II.ini",
+    old_dir: "INI/APPLE2",
     states: "STATES/APPLE2",
     roms: &["APPLE2O.ROM", "APPLE2INT.ROM", "apple2_intbasic_autostart.rom", "APPLE2A.ROM"],
     chips: None,
@@ -48,9 +52,10 @@ const ORIGINAL: Info = Info {
 const E: Info = Info {
     id: "APPLE2E",
     name: "Apple //e",
-    ini_dir: "INI/APPLE2E",
+    ini_dir: "SystemROMS/Apple IIe",
     rom_dir: "Apple IIe",
-    settings: "INI/APPLE2E/settings.ini",
+    settings: "SystemROMS/Apple IIe/Apple IIe.ini",
+    old_dir: "INI/APPLE2E",
     states: "STATES/APPLE2E",
     roms: &["APPLE2EU.ROM", "APPLE2E.ROM", "Apple2e.rom"],
     chips: Some(("342-0135-A.bin", "342-0134-A.bin")),
@@ -59,9 +64,10 @@ const E: Info = Info {
 const ENHANCED: Info = Info {
     id: "APPLE2EE",
     name: "Apple //e Enhanced",
-    ini_dir: "INI/APPLE2EE",
+    ini_dir: "SystemROMS/Apple IIe Enhanced",
     rom_dir: "Apple IIe Enhanced",
-    settings: "INI/APPLE2EE/settings.ini",
+    settings: "SystemROMS/Apple IIe Enhanced/Apple IIe Enhanced.ini",
+    old_dir: "INI/APPLE2EE",
     states: "STATES/APPLE2EE",
     roms: &["APPLE2E.ROM", "APPLE2EE.ROM", "Apple2e_Enhanced.rom", "APPLE2EU.ROM"],
     chips: Some(("342-0304-A.bin", "342-0303-A.bin")),
@@ -71,9 +77,10 @@ const ENHANCED: Info = Info {
 const IIC: Info = Info {
     id: "APPLE2C",
     name: "Apple //c",
-    ini_dir: "INI/APPLE2C",
+    ini_dir: "SystemROMS/Apple IIc",
     rom_dir: "Apple IIc",
-    settings: "INI/APPLE2C/settings.ini",
+    settings: "SystemROMS/Apple IIc/Apple IIc.ini",
+    old_dir: "INI/APPLE2C",
     states: "STATES/APPLE2C",
     roms: &["APPLE2C.ROM", "APPLE2CO.ROM", "Apple2c.rom"],
     chips: None,
@@ -83,9 +90,10 @@ const IIC: Info = Info {
 const IICP: Info = Info {
     id: "APPLE2CP",
     name: "Apple //c+",
-    ini_dir: "INI/APPLE2CP",
+    ini_dir: "SystemROMS/Apple IIc Plus",
     rom_dir: "Apple IIc Plus",
-    settings: "INI/APPLE2CP/settings.ini",
+    settings: "SystemROMS/Apple IIc Plus/Apple IIc Plus.ini",
+    old_dir: "INI/APPLE2CP",
     states: "STATES/APPLE2CP",
     roms: &["APPLE2CP.ROM", "APPLE2CPLUS.ROM", "Apple2cp.rom", "342-0625-A.bin"],
     chips: None,
@@ -95,9 +103,10 @@ const IICP: Info = Info {
 const GS: Info = Info {
     id: "APPLE2GS",
     name: "Apple IIgs",
-    ini_dir: "INI/APPLE2GS",
+    ini_dir: "SystemROMS/Apple IIgs",
     rom_dir: "Apple IIgs",
-    settings: "INI/APPLE2GS/settings.ini",
+    settings: "SystemROMS/Apple IIgs/Apple IIgs.ini",
+    old_dir: "INI/APPLE2GS",
     states: "STATES/APPLE2GS",
     roms: &["APPLE2GS.ROM", "APPLEIIGS.ROM", "rom01.bin"],
     chips: None,
@@ -110,9 +119,10 @@ const LASER_CHARS: &[&str] = &["LASER128_VIDEO.ROM", "VT27-0706-0.bin", "342-026
 const LASER: Info = Info {
     id: "LASER128",
     name: "Laser 128",
-    ini_dir: "INI/LASER128",
+    ini_dir: "SystemROMS/Laser 128",
     rom_dir: "Laser 128",
-    settings: "INI/LASER128/settings.ini",
+    settings: "SystemROMS/Laser 128/Laser 128.ini",
+    old_dir: "INI/LASER128",
     states: "STATES/LASER128",
     roms: &["LASER128.ROM"],
     chips: None,
@@ -122,9 +132,10 @@ const LASER: Info = Info {
 const LASER_EX: Info = Info {
     id: "LASER128EX",
     name: "Laser 128EX",
-    ini_dir: "INI/LASER128EX",
+    ini_dir: "SystemROMS/Laser 128EX",
     rom_dir: "Laser 128EX",
-    settings: "INI/LASER128EX/settings.ini",
+    settings: "SystemROMS/Laser 128EX/Laser 128EX.ini",
+    old_dir: "INI/LASER128EX",
     states: "STATES/LASER128EX",
     roms: &["LASER128EX.ROM"],
     chips: None,
@@ -134,9 +145,10 @@ const LASER_EX: Info = Info {
 const LASER_EX2: Info = Info {
     id: "LASER128EX2",
     name: "Laser 128EX/2",
-    ini_dir: "INI/LASER128EX2",
+    ini_dir: "SystemROMS/Laser 128EX2",
     rom_dir: "Laser 128EX2",
-    settings: "INI/LASER128EX2/settings.ini",
+    settings: "SystemROMS/Laser 128EX2/Laser 128EX2.ini",
+    old_dir: "INI/LASER128EX2",
     states: "STATES/LASER128EX2",
     roms: &["LASER128EX2.ROM"],
     chips: None,

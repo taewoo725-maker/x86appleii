@@ -227,7 +227,7 @@ pub(crate) struct Cards {
     /// 슬롯마다의 펌웨어 (디스크 카드들은 따로)
     pub rom: [[u8; 256]; 8],
     /// 슬롯 번호가 낮은 것부터
-    pub mb: [Mockingboard; 2],
+    pub mb: [Mockingboard; 3],
     pub vx: Videx,
     pub sam: Sam,
     pub grappler: Grappler,
@@ -255,7 +255,7 @@ impl Cards {
     pub fn new() -> Self {
         Self {
             rom: [[0; 256]; 8],
-            mb: [Mockingboard::new(), Mockingboard::new()],
+            mb: [Mockingboard::new(), Mockingboard::new(), Mockingboard::new()],
             vx: Videx::new(),
             sam: Sam::new(),
             grappler: Grappler::default(),
@@ -358,7 +358,7 @@ impl Cards {
     /// 상태 파일에 들어가는 크기 (꽂힌 카드만)
     pub fn state_size(slots: &Slots) -> usize {
         let on = |c: Card, n: usize| if slots.has(c) { n } else { 0 };
-        on(Card::Saturn, 1 + (SATURN_BANKS - 1) * 0x4000) + on(Card::RamWorks, 1 + (RW_BANKS - 1) * 0x10000) + slots.count(Card::Mockingboard) * Mockingboard::STATE + on(Card::Videx, Videx::STATE) + on(Card::Mouse, Mouse::STATE) + on(Card::SuperSerial, 2) + on(Card::Z80, 1 + Z80::STATE) + on(Card::Midi, Midi::STATE)
+        on(Card::Saturn, 1 + (SATURN_BANKS - 1) * 0x4000) + on(Card::RamWorks, 1 + (RW_BANKS - 1) * 0x10000) + slots.sound_boards() * Mockingboard::STATE + slots.count(Card::Phasor) * Mockingboard::PHASOR_STATE + on(Card::Videx, Videx::STATE) + on(Card::Mouse, Mouse::STATE) + on(Card::SuperSerial, 2) + on(Card::Z80, 1 + Z80::STATE) + on(Card::Midi, Midi::STATE)
     }
 
     pub fn write_state(&self, slots: &Slots, w: &mut Writer<'_>) {
@@ -370,9 +370,7 @@ impl Cards {
             w.u8(self.rw_bank);
             w.bytes(&self.rw);
         }
-        if slots.has(Card::Mockingboard) {
-            self.mb.iter().take(slots.count(Card::Mockingboard)).for_each(|m| m.write_state(w));
-        }
+        self.mb.iter().take(slots.sound_boards()).for_each(|m| m.write_state(w));
         if slots.has(Card::Mouse) {
             self.mouse.write_state(w);
         }
@@ -402,8 +400,11 @@ impl Cards {
             self.rw_bank = r.u8();
             r.bytes(&mut self.rw);
         }
-        if slots.has(Card::Mockingboard) {
-            self.mb.iter_mut().take(slots.count(Card::Mockingboard)).for_each(|m| m.read_state(r, now));
+        // 판의 종류를 슬롯 순서대로 (Phasor 는 더 읽는다)
+        let kinds = slots.card.iter().filter(|&&c| matches!(c, Card::Mockingboard | Card::Phasor));
+        for (m, &kind) in self.mb.iter_mut().zip(kinds) {
+            m.set_phasor(kind == Card::Phasor);
+            m.read_state(r, now);
         }
         if slots.has(Card::Mouse) {
             self.mouse.read_state(r);
@@ -425,7 +426,7 @@ impl Cards {
 }
 
 /// 가장 큰 카드 상태 (Saturn 과 RamWorks 는 함께 꽂히지 않는다)
-pub(crate) const STATE_MAX: usize = 1 + (RW_BANKS - 1) * 0x10000 + 2 * Mockingboard::STATE + Mouse::STATE + 2 + 1 + Z80::STATE + Videx::STATE + Midi::STATE;
+pub(crate) const STATE_MAX: usize = 1 + (RW_BANKS - 1) * 0x10000 + 3 * Mockingboard::STATE + Mockingboard::PHASOR_STATE + Mouse::STATE + 2 + 1 + Z80::STATE + Videx::STATE + Midi::STATE;
 
 // ───────── 펌웨어 ─────────
 

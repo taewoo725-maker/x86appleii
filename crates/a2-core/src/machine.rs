@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! Apple ][+, //e, //c, Laser 128 본체: 48 KB RAM, 12 KB ROM, 슬롯 0 Language Card 16 KB, 슬롯 6 Disk II, 소프트 스위치, 화면, 키보드, 스피커, 패들.
 //! //e 는 보조 메모리 64 KB(80열·더블 해상도), 16 KB ROM, 소문자. X86APPLEII 2.9.11 `src/apple2.c` 의 II+·//e 부분을 옮김.
 //! 슬롯에는 [`crate::slots::Slots`] 대로 꽂힌 카드만 있다 (잇는 곳은 `machine/slotbus.rs`). //c 는 슬롯이 없고 ROM 2뱅크·내장 마우스·직렬 포트가 있다.
@@ -1412,7 +1412,7 @@ impl Machine {
     }
 
     fn audio_boards(&mut self, total: i64, out: &mut [i16]) {
-        for mb in self.hw.cards.mb.iter_mut().take(self.hw.slots.count(Card::Mockingboard)) {
+        for mb in self.hw.cards.mb.iter_mut().take(self.hw.slots.sound_boards()) {
             mb.mix(total, out);
         }
     }

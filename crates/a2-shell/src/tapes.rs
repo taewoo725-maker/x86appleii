@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-28
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 카세트 녹음기 — USB 의 `TAPES` 폴더의 `.wav` 를 넣고, 녹음한 것을 파일에 되돌려 쓴다. 창은 라이브러리의 `tapewin`.
 //! 저장은 디스크처럼: 멈추면 바로, 멈추지 않아도 신호가 그치면, 그리고 끄기·꺼내기·기종 바꾸기 전에. 파일은 통째로 한 번에 바꾼다 (끊겨도 옛것 또는 새것).
 
@@ -78,7 +78,7 @@ impl Tapes {
             // 실패해도 같은 내용을 되풀이해 쓰지 않는다
             self.saved_prefs = self.prefs;
             let n = self.prefs.write(self.buf);
-            if !files.mkdirs(st, &["INI"]) || !files.write(st, tapelist::PATH, &self.buf[..n]) {
+            if !files.mkdirs(st, &["SystemROMS", "SystemROMS/Common"]) || !files.write(st, tapelist::PATH, &self.buf[..n]) {
                 diag_note(format_args!("tape: {} save FAILED", tapelist::PATH));
             }
         }

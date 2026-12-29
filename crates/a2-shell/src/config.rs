@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-28
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! 설정 파일 — X86APPLEII C 판과 같은 이름과 형식: 공통 `X86APPLE.INI`, 기종별 `INI/<기종>/settings.ini`.
 //! 모르는 항목(C 판의 단축키·마우스 등)은 다시 쓸 때 그대로 남긴다.
 
@@ -91,6 +91,8 @@ pub struct Config {
     pub floppy_first: bool,
     /// 이 기종의 상태 저장: 끌 때 상태를 남기고 다음에 그 상태로 켠다
     pub keep_state: bool,
+    /// 이 기종에 골라 둔 ROM 파일 (없으면 정해진 이름 순서)
+    pub rom_file: Option<Name>,
     pub hotkeys: Hotkeys,
     /// 꽂힌 카드 (기종마다)
     pub slots: Slots,
@@ -102,7 +104,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { system: System::Plus, monitor: Monitor::Color, scanlines: false, mask: false, speed: 1, volume: 70, muted: false, drive_sound: false, remember: true, protect: [false; 4], disk: [None; 4], hdd_protect: [false; 2], midi: a2_midi::rack::Setup::default(), soundfont: None, mt_rom: [None; 2], mix_vol: [100; 3], mix_mute: [false; 3], mix_pan: [0; 3], spk_fix: 0, player: [a2_midi::rack::GM_FM, 100], player_mt: [None; 2], player_cm64: false, hdd: [None; 2], gs: GsSetup::default(), d35_protect: [false; 2], d35: [None; 2], joystick: Joy::None, joy2: Joy::None, joy_keys: [crate::joy::DEFAULT_KEYS; 2], mouse_sens: 100, mouse_inv: [false; 2], usb_mouse: true, apple_mouse: true, floppy_first: true, keep_state: false, hotkeys: Hotkeys::default(), slots: Slots::recommended(System::Plus), wifi_on: false, wifi: SavedNets::new() }
+        Self { system: System::Plus, monitor: Monitor::Color, scanlines: false, mask: false, speed: 1, volume: 70, muted: false, drive_sound: false, remember: true, protect: [false; 4], disk: [None; 4], hdd_protect: [false; 2], midi: a2_midi::rack::Setup::default(), soundfont: None, mt_rom: [None; 2], mix_vol: [100; 3], mix_mute: [false; 3], mix_pan: [0; 3], spk_fix: 0, player: [a2_midi::rack::GM_FM, 100], player_mt: [None; 2], player_cm64: false, hdd: [None; 2], gs: GsSetup::default(), d35_protect: [false; 2], d35: [None; 2], joystick: Joy::None, joy2: Joy::None, joy_keys: [crate::joy::DEFAULT_KEYS; 2], mouse_sens: 100, mouse_inv: [false; 2], usb_mouse: true, apple_mouse: true, floppy_first: true, keep_state: false, rom_file: None, hotkeys: Hotkeys::default(), slots: Slots::recommended(System::Plus), wifi_on: false, wifi: SavedNets::new() }
     }
 }
 
@@ -110,7 +112,7 @@ const SPEEDS: [u8; 4] = [1, 2, 4, 0];
 const MONITORS: [Monitor; 4] = [Monitor::Color, Monitor::Gray, Monitor::Green, Monitor::Amber];
 /// `Joystick`·`MouseUSB` 는 C 판과 같은 이름과 값
 const COMMON_KEYS: [&str; 47] = ["Machine", "Monitor", "Scanlines", "Speed", "Volume", "Mute", "RememberDisks", "Joystick", "MouseUSB", "AppleMouse", "FloppyFirst", "HotkeysR", "Joy2", "Joy1Keys", "Joy2Keys", "MouseSens", "MouseInvX", "MouseInvY", "MixVol", "MixMute", "MixPan", "SpkFix", "Player", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "NetWifiOn", "NetSSID", "NetPass", "NetSv0S", "NetSv0P", "NetSv1S", "NetSv1P", "NetSv2S", "NetSv2P", "NetSv3S", "NetSv3P", "NetSv4S", "NetSv4P", "NetSv5S", "NetSv5P", "NetSv6S", "NetSv6P", "NetSv7S", "NetSv7P", "DriveSound", "ShadowMask"];
-const MACHINE_KEYS: [&str; 40] = ["WP1", "WP2", "Disk1", "Disk2", "HWP1", "HWP2", "HDD1", "HDD2", "WP35_1", "WP35_2", "Disk35_1", "Disk35_2", "Memory", "Rom", "Slot0", "Slot1", "Slot2", "Slot3", "Slot4", "Slot5", "Slot6", "Slot7", "Aux", "Drive1", "Drive2", "WP3", "WP4", "Disk3", "Disk4", "Midi1", "Midi2", "Midi3", "Midi4", "SoundFont", "MtRomCtl", "MtRomPcm", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "KeepState"];
+const MACHINE_KEYS: [&str; 41] = ["WP1", "WP2", "Disk1", "Disk2", "HWP1", "HWP2", "HDD1", "HDD2", "WP35_1", "WP35_2", "Disk35_1", "Disk35_2", "Memory", "Rom", "Slot0", "Slot1", "Slot2", "Slot3", "Slot4", "Slot5", "Slot6", "Slot7", "Aux", "Drive1", "Drive2", "WP3", "WP4", "Disk3", "Disk4", "Midi1", "Midi2", "Midi3", "Midi4", "SoundFont", "MtRomCtl", "MtRomPcm", "PlayerMtCtl", "PlayerMtPcm", "PlayerCm64", "KeepState", "RomFile"];
 const SLOT_KEYS: usize = 14;
 
 /// `NetSv3P` → (3, 암호 줄)
@@ -291,6 +293,7 @@ impl Config {
                 "Drive1" => self.slots.drive[0] = on,
                 "Drive2" => self.slots.drive[1] = on,
                 "KeepState" => self.keep_state = on,
+                "RomFile" => self.rom_file = Name::new(v),
                 _ => {
                     if let Some(n) = MACHINE_KEYS[SLOT_KEYS..SLOT_KEYS + 8].iter().position(|&s| s == k) {
                         self.slots.card[n] = Card::of_id(v).unwrap_or(self.slots.card[n]);
@@ -401,6 +404,7 @@ impl Config {
             let _ = write!(t, "Drive{}={}\r\n", d + 1, u8::from(there));
         }
         let _ = write!(t, "KeepState={}\r\n", u8::from(self.keep_state));
+        let _ = write!(t, "RomFile={}\r\n", self.rom_file.as_ref().map_or("", |n| n.as_str()));
         t.keep(old, &MACHINE_KEYS);
         t.n
     }
@@ -458,7 +462,7 @@ mod tests {
     fn round_trip() {
         let hotkeys = Hotkeys::parse("5700");
         assert!(hotkeys != Hotkeys::default());
-        let c = Config { wifi_on: false, drive_sound: true, mask: true, wifi: SavedNets::new(), gs: GsSetup::default(), system: System::Enhanced, monitor: Monitor::Amber, scanlines: true, speed: 0, volume: 30, muted: true, remember: true, protect: [false, true, false, true], disk: [Name::new("게임/모험 1.dsk"), None, None, Name::new("d4.po")], hdd_protect: [true, false], midi: a2_midi::rack::Setup { dev: [a2_midi::rack::Dev { sound: 4, vol: 85, pan: -30, mute: true, rx: 0x7FFF }, a2_midi::rack::Dev::new(3), a2_midi::rack::Dev::new(0), a2_midi::rack::Dev::new(1)] }, soundfont: Name::new("a b.sf2"), mt_rom: [Name::new("MT32_CONTROL.ROM"), Name::new("MT32_PCM.ROM")], mix_vol: [90, 55, 0], mix_mute: [false, true, false], mix_pan: [0, -40, 100], spk_fix: 2, player: [5, 80], player_mt: [Name::new("CM32L_CONTROL.ROM"), Name::new("CM32L_PCM.ROM")], player_cm64: true, hdd: [None, Name::new("big.hdv")], d35_protect: [false, true], d35: [Name::new("sys.po"), None], joystick: Joy::Pad, joy2: Joy::Pad2, joy_keys: [[0x11, 0x1F, 0x1E, 0x20, 0x39, 0x1C], crate::joy::DEFAULT_KEYS], mouse_sens: 175, mouse_inv: [true, false], usb_mouse: false, apple_mouse: false, floppy_first: false, keep_state: true, hotkeys, slots: Slots { card: [Card::Builtin, Card::Printer, Card::SuperSerial, Card::Builtin, Card::Mockingboard, Card::Z80, Card::DiskII, Card::None], aux: Card::RamWorks, drive: [true, false] } };
+        let c = Config { wifi_on: false, drive_sound: true, mask: true, wifi: SavedNets::new(), gs: GsSetup::default(), system: System::Enhanced, monitor: Monitor::Amber, scanlines: true, speed: 0, volume: 30, muted: true, remember: true, protect: [false, true, false, true], disk: [Name::new("게임/모험 1.dsk"), None, None, Name::new("d4.po")], hdd_protect: [true, false], midi: a2_midi::rack::Setup { dev: [a2_midi::rack::Dev { sound: 4, vol: 85, pan: -30, mute: true, rx: 0x7FFF }, a2_midi::rack::Dev::new(3), a2_midi::rack::Dev::new(0), a2_midi::rack::Dev::new(1)] }, soundfont: Name::new("a b.sf2"), mt_rom: [Name::new("MT32_CONTROL.ROM"), Name::new("MT32_PCM.ROM")], mix_vol: [90, 55, 0], mix_mute: [false, true, false], mix_pan: [0, -40, 100], spk_fix: 2, player: [5, 80], player_mt: [Name::new("CM32L_CONTROL.ROM"), Name::new("CM32L_PCM.ROM")], player_cm64: true, hdd: [None, Name::new("big.hdv")], d35_protect: [false, true], d35: [Name::new("sys.po"), None], joystick: Joy::Pad, joy2: Joy::Pad2, joy_keys: [[0x11, 0x1F, 0x1E, 0x20, 0x39, 0x1C], crate::joy::DEFAULT_KEYS], mouse_sens: 175, mouse_inv: [true, false], usb_mouse: false, apple_mouse: false, floppy_first: false, keep_state: true, rom_file: Name::new("APPLE2E.ROM"), hotkeys, slots: Slots { card: [Card::Builtin, Card::Printer, Card::SuperSerial, Card::Builtin, Card::Mockingboard, Card::Z80, Card::DiskII, Card::None], aux: Card::RamWorks, drive: [true, false] } };
         let (mut a, mut b) = ([0; MAX], [0; MAX]);
         let (na, nb) = (c.write_common(b"", &mut a), c.write_machine(b"", &mut b));
         let mut got = Config::default();

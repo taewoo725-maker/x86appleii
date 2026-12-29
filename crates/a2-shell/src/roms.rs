@@ -1,15 +1,66 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-29
 //! `SystemROMS` 의 ROM 을 USB 를 넘겨받기 전에 모두 읽어 두고, 기종을 고를 때 Apple 에 넣는다.
 
 use crate::bootvol::BootVol;
 use crate::{Line, diag_note};
 use a2_core::machine::{Machine, System};
+use a2_shell::disklist::{List, Name};
 use a2_shell::machines;
 use core::fmt::Write;
 use hal::BspToken;
+use io_boot::Storage;
+use crate::files::Files;
 
 /// 가장 큰 ROM 파일
-const MAX: usize = 0x40000;
+pub const MAX: usize = 0x40000;
+
+/// 고르기 창의 첫 줄: 정해진 파일 이름을 차례로 (고르지 않음)
+pub const AUTO: &str = "(자동)";
+
+fn path(folder: &str, name: &str) -> Line {
+    let mut p = Line::new();
+    let _ = write!(p, "SystemROMS/{folder}/{name}");
+    p
+}
+
+/// `name` 이 이 기종의 ROM 이면 `buf` 에 읽고 길이를
+fn fitting(files: &mut Files, st: &mut Storage, s: System, name: &str, buf: &mut [u8]) -> Option<usize> {
+    [machines::info(s).rom_dir, COMMON].into_iter().find_map(|folder| files.read(st, path(folder, name).as_str(), buf).ok().filter(|&n| machines::rom_fits(s, &buf[..n])))
+}
+
+/// 고르기 창의 목록: 기종 폴더와 `Common` 에서 이 기종에 맞는 파일
+pub fn scan(files: &mut Files, st: &mut Storage, s: System, list: &mut List, buf: &mut [u8]) {
+    const MOST: usize = 48;
+    let mut found = [None::<Name>; MOST];
+    let mut n = 0;
+    for folder in [machines::info(s).rom_dir, COMMON] {
+        let mut dir = Line::new();
+        let _ = write!(dir, "SystemROMS/{folder}");
+        // 폴더가 없으면 넘어간다
+        let _ = files.list_all(st, dir.as_str(), |name, size, is_dir| {
+            if !is_dir && n < MOST && (0x3000..=MAX as u64).contains(&size) {
+                found[n] = Name::new(name);
+                n += usize::from(found[n].is_some());
+            }
+        });
+    }
+    list.clear();
+    if let Some(auto) = Name::new(AUTO) {
+        list.add(auto);
+    }
+    for name in found.into_iter().flatten() {
+        if fitting(files, st, s, name.as_str(), buf).is_some() && list.index_of(name.as_str()).is_none() {
+            list.add(name);
+        }
+    }
+}
+
+/// 골라 둔 ROM 을 Apple 에. 없거나 맞지 않으면 거짓 (들어 있던 것을 그대로 씀)
+pub fn load_chosen(files: &mut Files, st: &mut Storage, s: System, name: &str, apple: &mut Machine, buf: &mut [u8]) -> bool {
+    let ok = fitting(files, st, s, name, buf).is_some_and(|n| apple.load_rom(&buf[..n]));
+    diag_note(format_args!("rom: chosen {name} {}", if ok { "loaded" } else { "not usable" }));
+    ok
+}
 
 #[derive(Default, Clone, Copy)]
 struct Set {
@@ -122,6 +173,11 @@ impl Roms {
                 }
             }
         }
+    }
+
+    /// 정해진 이름으로 읽어 둔 ROM
+    pub fn auto(&self, s: System) -> Option<&'static [u8]> {
+        self.sets[index(s)].rom
     }
 
     /// 고를 수 있는지. ][+ 는 ROM 이 없어도 대체 ROM 으로 켠다

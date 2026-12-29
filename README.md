@@ -1,83 +1,84 @@
 <!-- made in Kim.T.W. 수정일 : 2026-12-29 -->
 # X86APPLEII (X86APPLEII R)
 
-**PC 를 켜면 바로 Apple II 가 뜨는 UEFI 에뮬레이터**
+**PC를 켜면 바로 Apple II가 시작되는 UEFI 베어메탈(bare metal) 에뮬레이터**
 
-윈도도 리눅스도 필요 없습니다. USB 메모리 하나 꽂으면, 확장 카드와 MIDI 음원 장비까지 갖춘 Apple II 가 됩니다.
-Apple ][, ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보드·마우스·게임패드로 즐깁니다.
+윈도우도 리눅스도 필요 없습니다. USB 메모리 하나만 꽂으면 PC가 확장 카드와 MIDI 음원 장비까지 갖춘 Apple II가 됩니다.
+Apple ][, ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보드, 마우스, 게임패드로 즐길 수 있습니다.
 
 ![X86APPLEII 첫 화면 (자체 대체 ROM)](docs/img/boot.png)
 
 - **설명:** [읽어주세요.md](읽어주세요.md)
 - **달라진 것:** [docs/판기록.md](docs/판기록.md)
 - **설계서:** [docs/설계서.md](docs/설계서.md)
-- **내려받기:** [Releases](../../releases/latest)
+- **내려받기:** [최신 릴리즈](../../releases/latest)
+- **GitHub:** https://github.com/taewoo725-maker/x86appleii
 
 ## 새 소식 — 3.3.2
 
 - 켤 때 [USB 폴더](#usb-폴더-구성)를 비어 있어도 모두 만듭니다.
-- 옛 `DISKS` 폴더를 쓰는 USB 에서 디스크가 목록에서 사라질 수 있던 것을 고쳤습니다.
+- 옛 `DISKS` 폴더를 쓰는 USB에서 디스크가 목록에서 사라질 수 있던 것을 고쳤습니다.
 - 확인하지 못한 것: 실제 PC
 
-## 3.3.1 의 소식
+## 3.3.1의 소식
 
 - 부팅 타이틀의 컴퓨터를 화면 가운데로 맞췄습니다.
 
-## 3.3.0 의 소식
+## 3.3.0의 소식
 
-- **내 구성:** 기종·슬롯 카드·디스크·하드·ROM 을 이름 붙여 여러 개 저장하고, 고르면 그대로 부팅합니다.
+- **내 구성:** 기종·슬롯 카드·디스크·하드·ROM을 이름 붙여 여러 개 저장하고, 고르면 그대로 부팅합니다.
 - **Phasor 사운드 카드:** 12음 (Mockingboard 호환). 음성 칩은 없습니다.
 - **ROM 고르기:** 기종마다 쓸 ROM 파일을 고릅니다.
-- **설정 위치:** 기종별 설정이 `SystemROMS\기종이름\기종이름.ini` 로 옮겨졌습니다. 예전 `INI` 폴더의 값은 처음 켤 때 옮겨 적습니다.
+- **설정 위치:** 기종별 설정이 `SystemROMS\기종이름\기종이름.ini`로 옮겨졌습니다. 예전 `INI` 폴더의 값은 처음 켤 때 옮겨 적습니다.
 - **메뉴:** 하드 디스크 창이 바로 열리고, 창을 닫으면 앞의 메뉴 자리로 돌아갑니다.
 - 확인하지 못한 것: 실제 PC (가상 PC 에서만 확인)
 
-## 3.1.9 의 소식
+## 3.1.9의 소식
 
-- **원조 Apple ][ (Integer BASIC):** 켜면 `*` 모니터가 뜹니다. `Ctrl+B` 로 BASIC, `6 Ctrl+P` 다음 Enter 로 디스크 부팅.
+- **원조 Apple ][ (Integer BASIC):** 켜면 `*` 모니터가 뜹니다. `Ctrl+B`로 BASIC, `6 Ctrl+P` 다음 Enter로 디스크 부팅.
 - **Win+H 도움말:** 지금 열린 화면이 무엇이고 어떻게 쓰는지 설명합니다.
 - **디스크:** 복사 방지 `.woz`, 압축 `.gz`(읽기 전용), 드라이브 1↔2 맞바꾸기, 10 MB 새 하드 만들기
 - **그 밖:** 6502 디버거, 화면 글자 저장, 슬롯 구성 저장·불러오기, 드라이브 소리, 섀도 마스크
-- **ROM 폴더:** `SystemROMS\기종이름` 과 `SystemROMS\Common` 에 나눠 담을 수 있습니다.
+- **ROM 폴더:** `SystemROMS\기종이름`과 `SystemROMS\Common`에 나눠 담을 수 있습니다.
 - 확인하지 못한 것: 실제 PC (가상 PC 에서만 확인)
 
-## 3.1.5 의 소식
+## 3.1.5의 소식
 
 - **무선랜:** F10 → 설정 → 네트워크 → 무선 네트워크에서 공유기에 접속합니다. 실제 무선 카드로는 아직 확인하지 않았습니다.
 - **F9 MIDI 전면창:** 어느 기종에서나 MIDI 카드 없이 곡을 연주합니다.
 
-## 3.1.3 의 소식
+## 3.1.3의 소식
 
 - **고침:** 상태 저장 멈춤(Disk II 두 장), //c 하드 디스크 빠짐, 같은 디스크 두 번 넣기, 디스크 창의 F3·F4, 녹음 저장, 2페이지 화면, Laser 부팅 순서
-- **고침:** 유선랜이 꺼져 있어 Uthernet II 가 통신하지 못하던 것 — 실제 통신은 아직 확인하지 않았습니다.
+- **고침:** 유선랜이 꺼져 있어 Uthernet II가 통신하지 못하던 것 — 실제 통신은 아직 확인하지 않았습니다.
 - **바로잡음:** 무선랜은 아직 안 됩니다. 전에 된다고 적은 것은 잘못입니다.
 
-## 3.1.2 의 소식
+## 3.1.2의 소식
 
 ![부팅 화면](docs/img/title_steps.png)
 
-- **부팅 화면:** 어두운 방에서 모니터가 켜지고, 방이 밝아진 뒤 모니터 속으로 들어가 Apple II 가 시작됩니다.
+- **부팅 화면:** 어두운 방에서 모니터가 켜지고, 방이 밝아진 뒤 모니터 속으로 들어가 Apple II가 시작됩니다.
 - **고침:** 기종을 고르면 멈추던 문제
-- **디스크·하드 디스크 창:** F3 이나 파일 - 디스크를 누르면 창이 먼저 열리고 거기서 넣습니다. 하드 디스크를 넣는 움직임이 생겼습니다.
+- **디스크·하드 디스크 창:** F3이나 파일 - 디스크를 누르면 창이 먼저 열리고 거기서 넣습니다. 하드 디스크를 넣는 움직임이 생겼습니다.
 - 확인하지 못한 것: 가상 PC(QEMU)에서만 확인했고 실제 PC 에서는 확인하지 않았습니다.
 
-## 3.1.0 의 소식
+## 3.1.0의 소식
 
 
-- **Rust 로 다시 만들었습니다.** 이전 C 판(2.9.10 까지)은 이 저장소의 앞 기록과 `X86APPLEII` 태그에 있습니다.
-- **X86MSX 식 메뉴(F10)** 와 **슬롯 구성** 화면: 꽂은 카드만 동작합니다.
+- **Rust로 다시 만들었습니다.** 이전 C 판(2.9.10까지)은 이 저장소의 앞 기록과 `X86APPLEII` 태그에 있습니다.
+- **X86MSX식 메뉴(F10)**와 **슬롯 구성** 화면: 꽂은 카드만 동작합니다.
 - 기종 추가: **Apple //c+**, **Laser 128 · 128EX · 128EX2**, **Apple IIgs**
 - 카드: 듀얼 Mockingboard, 80칸(Videx), Disk II 두 장, S.A.M., Grappler+, Passport MIDI, Uthernet II
 - **MIDI 음원과 전면창(F9)**, MIDI 믹서, 소리 믹서, 조이스틱·마우스 창, 영상 녹화
-- 확인하지 못한 것: 대부분 가상 PC(QEMU)로 시험했고, 실제 PC 에서 확인하지 않은 기능이 있습니다.
+- 확인하지 못한 것: 대부분 가상 PC(QEMU)로 시험했고, 실제 PC에서 확인하지 않은 기능이 있습니다.
 
 ## 장점
 
-- **켜면 바로 Apple II:** 남는 PC 나 노트북이 Apple II 전용기가 됩니다.
-- **ROM 이 없어도 켜짐:** 자체 대체 ROM 으로 켜집니다. BASIC 을 쓰려면 본인이 가진 Apple ROM 을 넣습니다.
-- **Apple II 의 여러 세대:** ][+ 부터 IIgs(GS/OS 데스크톱)까지, Laser 128 호환기까지.
+- **켜면 바로 Apple II:** 남는 PC나 노트북을 Apple II 전용 컴퓨터로 쓸 수 있습니다.
+- **ROM이 없어도 켜짐:** 자체 대체 ROM으로 켜집니다. BASIC을 쓰려면 가지고 있는 Apple ROM을 넣어야 합니다.
+- **Apple II의 여러 세대:** ][+부터 IIgs(GS/OS 데스크톱)까지, Laser 128 호환기까지.
 - **풍부한 확장 카드:** Mockingboard, Z80(CP/M), 80칸, 하드 디스크, 시계, 직렬·프린터, 마우스, 네트워크
-- **PC 하드웨어를 넓게 지원:** X86MSX 와 같은 드라이버를 씁니다 ([지원 하드웨어](#지원-하드웨어))
+- **PC 하드웨어를 넓게 지원:** X86MSX와 같은 드라이버를 씁니다 ([지원 하드웨어](#지원-하드웨어))
 - **쓰기 편함:** 상태 저장, 화면 저장(PNG)·영상 녹화, 텍스트 붙여넣기, 새 디스크 만들기, 카세트 녹음기
 
 <img src="docs/img/menu.png" width="560" alt="F10 메뉴">
@@ -89,33 +90,33 @@ Apple ][, ][+, //e, //c, //c+, IIgs, Laser 128 계열의 프로그램을 키보�
 | 기종 | 내용 |
 |---|---|
 | Apple ][ | Integer BASIC, 처음 모니터 |
-| Apple ][+ | 슬롯 0~7 (ROM 이 없어도 대체 ROM 으로 켜짐) |
+| Apple ][+ | 슬롯 0~7 (ROM이 없어도 대체 ROM으로 켜짐) |
 | Apple //e · //e Enhanced | 80열, 더블 HiRes, 보조 메모리 |
-| Apple //c · //c+ | 내장 드라이브·직렬·마우스, //c+ 는 4 MHz 와 3.5 드라이브 |
+| Apple //c · //c+ | 내장 드라이브·직렬·마우스, //c+는 4 MHz와 3.5 드라이브 |
 | Apple IIgs (ROM 01·03) | Super Hi-Res, Ensoniq 소리, GS/OS |
-| Laser 128 · 128EX · 128EX2 | VTech 의 //c 호환기 |
+| Laser 128 · 128EX · 128EX2 | VTech의 //c 호환기 |
 
-필요한 ROM 파일은 아래 [필요한 ROM](#필요한-rom) 에 있습니다.
+필요한 ROM 파일은 아래 [필요한 ROM](#필요한-rom)에 있습니다.
 
-## X86APPLEII 의 특징
+## X86APPLEII의 특징
 
-### 1. 운영체제 없이, PC 가 곧 Apple II
-펌웨어(UEFI)에서 바로 시작합니다. 유선랜·소리·터치패드 드라이버를 직접 가지고 있고, `DRV\` 의 블록 파일로 끼워 넣습니다.
+### 1. 운영체제 없이, PC가 곧 Apple II
+펌웨어(UEFI)에서 바로 시작합니다. 유선랜, 소리, 터치패드 드라이버가 들어 있고, `DRV\` 폴더의 파일을 읽어 씁니다.
 
-### 2. MIDI 음원 장비가 안에
+### 2. MIDI 음원 장비 내장
 MT-32, CM-32L, CM-64, SC-55, SC-88, SC-8850, JV-1080, XV-3080 같은 음원을 안에서 돌립니다. (음원 롬은 따로 준비 — [파일 목록](#midi-음원별-midisound))
-MIDI 카드를 슬롯에 꽂으면 Apple 프로그램의 MIDI 가 이 음원으로 납니다.
+MIDI 카드를 슬롯에 꽂으면 Apple 프로그램의 MIDI가 이 음원으로 납니다.
 
-### 3. 실제 장비처럼 보이는 음원 앞면
-**F9** 를 누르면 음원의 앞면이 나오고, USB 의 `.mid` 파일을 골라 연주합니다.
-MIDI 카드가 없을 때는 **Home** 으로 음원을 고릅니다 (롬이 없는 음원은 흐림).
+### 3. 실제 장비처럼 보이는 음원 화면
+**F9**를 누르면 음원의 앞면이 나오고, USB의 `.mid` 파일을 골라 연주합니다.
+MIDI 카드가 없어도 **Home** 키로 음원을 고를 수 있습니다. ROM이 없는 음원은 흐리게 보입니다.
 
 <img src="docs/img/midi_mt32.png" width="760" alt="MT-32 전면창">
 
 <img src="docs/img/midi_select.png" width="760" alt="음원 고르기">
 
 ### 4. 꽂은 카드만 동작하는 슬롯
-기종마다 슬롯 구성이 따로 저장됩니다. 빈 슬롯은 실기처럼 비어 있습니다.
+기종마다 슬롯 구성을 따로 저장합니다. 빈 슬롯은 실제 컴퓨터처럼 비어 있습니다.
 
 ## 설치와 업데이트
 
@@ -123,23 +124,23 @@ MIDI 카드가 없을 때는 **Home** 으로 음원을 고릅니다 (롬이 없�
 
 ### 처음 설치 (IMG 파일)
 
-1. [Releases](../../releases/latest) 에서 `x86appleii-r_v*.img_*.zip` 을 받아 압축을 풉니다. `.img` 파일이 나옵니다.
-2. [balenaEtcher](https://etcher.balena.io/) 같은 도구로 `.img` 를 USB 메모리에 씁니다. **USB 의 내용은 모두 지워집니다.** 파티션 표가 없다는 경고가 나오면 그대로 진행합니다.
-3. 쓰기가 끝나면 USB 를 뺐다 다시 꽂고, ROM 을 [필요한 ROM](#필요한-rom) 의 폴더에 넣습니다. 디스크 이미지는 `Storage Device\DISK\`, 하드 이미지는 `Storage Device\HARDDISK\` 입니다.
-4. PC 설정에서 Secure Boot 와 CSM 을 끄고 USB 로 부팅합니다.
+1. [Releases](../../releases/latest)에서 `x86appleii-r_v*.img_*.zip`을 받아 압축을 풉니다. `.img` 파일이 나옵니다.
+2. [balenaEtcher](https://etcher.balena.io/) 같은 도구로 `.img`를 USB 메모리에 씁니다. **USB의 내용은 모두 지워집니다.** 파티션 표가 없다는 경고가 나오면 그대로 진행합니다.
+3. 쓰기가 끝나면 USB를 뺐다 다시 꽂고, ROM을 [필요한 ROM](#필요한-rom)의 폴더에 넣습니다. 디스크 이미지는 `Storage Device\DISK\`, 하드 이미지는 `Storage Device\HARDDISK\`입니다.
+4. PC 설정에서 Secure Boot와 CSM을 끄고 USB로 부팅합니다.
 
-`.img` 로 만든 USB 는 128 MB 만 씁니다. MIDI 음원 ROM 처럼 큰 파일을 많이 넣으려면, USB 를 FAT32 로 포맷하고 `full` zip 을 맨 위에 풀어 설치합니다.
+`.img`로 만든 USB는 128 MB만 씁니다. MIDI 음원 ROM처럼 큰 파일을 많이 넣으려면, USB를 FAT32로 포맷하고 `full` zip을 맨 위에 풀어 설치합니다.
 
 ### 업데이트 (EFI 파일만)
 
-이미 만든 USB 는 다시 쓸 필요가 없습니다. 새 릴리스의 `BOOTX64.EFI` 를 받아 USB 의 `EFI\BOOT\` 에 덮어씁니다. ROM·디스크·설정은 그대로 남습니다.
-장치 드라이버까지 새로 넣으려면 `usb-addon` zip 을 USB 맨 위에 풉니다.
+이미 만든 USB는 다시 쓸 필요가 없습니다. 새 릴리스의 `BOOTX64.EFI`를 받아 USB의 `EFI\BOOT\`에 덮어씁니다. ROM·디스크·설정은 그대로 남습니다.
+장치 드라이버까지 새로 넣으려면 `usb-addon` zip을 USB 맨 위에 풉니다.
 
 | 키 | 하는 일 |
 |---|---|
 | F10 | 메뉴 |
 | Win+H | 지금 화면의 도움말 |
-| F3 · F4 | 드라이브 1·2 디스크 (Ctrl 을 함께 누르면 하드 디스크) |
+| F3 · F4 | 드라이브 1·2 디스크 (Ctrl을 함께 누르면 하드 디스크) |
 | F12 · Ctrl+F12 | 리셋 · 전원 다시 켜기 |
 | F9 | MIDI 전면창 |
 | F8 · F7 | 빠른 저장 · 빠른 불러오기 |
@@ -150,7 +151,7 @@ Apple ROM, MIDI 음원 ROM, 디스크 이미지는 들어 있지 않습니다. �
 
 ## USB 폴더 구성
 
-USB 맨 위의 모습입니다. 저장 폴더 가운데 일부(`STATES`, `SCREENSHOTS` 등)는 처음 저장할 때 생깁니다.
+USB의 맨 위(루트) 모습입니다. 폴더는 처음 켤 때 자동으로 만들어집니다.
 
 ```
 USB
@@ -189,16 +190,16 @@ USB
 
 | 폴더 | 넣는 것 · 생기는 것 |
 |---|---|
-| `EFI\BOOT` | 부팅 파일. PC 가 여기서 X86APPLEII 를 시작합니다. |
-| `DRV` | PC 의 장치에 맞춰 읽는 드라이버. 지우지 마세요. |
-| `SystemROMS\기종이름` | 그 기종의 ROM 을 넣습니다. 기종별 설정(`기종이름.ini`: 슬롯, 넣어 둔 디스크 등)도 여기에 저장됩니다. IIgs 제어판·시계는 `BRAM.BIN` 입니다. |
+| `EFI\BOOT` | 부팅 파일. PC가 여기서 X86APPLEII를 시작합니다. |
+| `DRV` | PC의 장치에 맞춰 읽는 드라이버. 지우지 마세요. |
+| `SystemROMS\기종이름` | 그 기종의 ROM을 넣습니다. 기종별 설정(`기종이름.ini`: 슬롯, 넣어 둔 디스크 등)도 여기에 저장됩니다. IIgs 제어판·시계는 `BRAM.BIN`입니다. |
 | `SystemROMS\Common` | 같이 쓰는 ROM, 최근 파일(`RECENT.INI`), 테이프 설정(`TAPES.INI`) |
 | `Storage Device\DISK` | `.dsk` `.do` `.po` `.woz` `.nib` `.2mg` 디스크. 하위 폴더를 만들어 나눠도 됩니다. |
 | `Storage Device\HARDDISK` | `.hdv` `.po` `.2mg` 하드 이미지 |
 | `Storage Device\CAS` | 카세트 소리 파일. 녹음한 것도 여기에 생깁니다. |
-| `Storage Device\VMFolder` | PC 의 파일을 그대로 쓰는 가상 하드. `VMFolder` 안에 폴더를 만들어 파일을 넣습니다. |
-| `Storage Device\MYSET` | 메뉴의 "내 구성 저장" 결과. 지우려면 PC 에서 파일을 지웁니다. |
-| `MidiSound` | 음원 ROM 과 `.sf2` — [파일 목록](#midi-음원별-midisound) |
+| `Storage Device\VMFolder` | PC의 파일을 그대로 쓰는 가상 하드. `VMFolder` 안에 폴더를 만들어 파일을 넣습니다. |
+| `Storage Device\MYSET` | 메뉴의 "내 구성 저장" 결과. 지우려면 PC에서 파일을 지웁니다. |
+| `MidiSound` | 음원 ROM과 `.sf2` — [파일 목록](#midi-음원별-midisound) |
 | `STATES` | F8 빠른 저장과 상태 파일 |
 | `TEXT` | 붙여넣기(메뉴)에 쓸 `.txt`. 화면 글자 저장도 여기에 생깁니다. |
 | `LOG` | 문제를 알릴 때 보내 주면 원인을 찾는 데 도움이 됩니다. |
@@ -207,7 +208,7 @@ USB
 
 ## 필요한 ROM
 
-ROM 은 저작권이 있어 배포하지 않습니다. 파일 이름이 아래와 같아야 알아봅니다.
+ROM은 저작권이 있어 배포하지 않습니다. 파일 이름이 아래와 같아야 알아봅니다.
 
 ### 기종별 (`SystemROMS\`)
 
@@ -219,19 +220,19 @@ ROM 은 저작권이 있어 배포하지 않습니다. 파일 이름이 아래�
 | Apple //e Enhanced | `Apple IIe Enhanced` | `APPLE2E.ROM` 또는 `342-0304-A.bin` + `342-0303-A.bin` | `342-0265-A.bin` |
 | Apple //c | `Apple IIc` | `APPLE2C.ROM` | `342-0265-A.bin` |
 | Apple //c+ | `Apple IIc Plus` | `APPLE2CP.ROM` (32 KB) | `342-0265-A.bin` |
-| Apple IIgs | `Apple IIgs` | ROM 01: `APPLE2GS.ROM` (128 KB) · ROM 03: `APPLE2GS3.ROM` (256 KB) | //e Enhanced 의 것 |
+| Apple IIgs | `Apple IIgs` | ROM 01: `APPLE2GS.ROM` (128 KB) · ROM 03: `APPLE2GS3.ROM` (256 KB) | //e Enhanced의 것 |
 | Laser 128 | `Laser 128` | `LASER128.ROM` | `LASER128_VIDEO.ROM` |
 | Laser 128EX | `Laser 128EX` | `LASER128EX.ROM` | `LASER128_VIDEO.ROM` |
 | Laser 128EX/2 | `Laser 128EX2` | `LASER128EX2.ROM` | `LASER128_VIDEO.ROM` |
 
-여러 기종이 같이 쓰는 것은 `SystemROMS\Common\` 에 둡니다.
+여러 기종이 같이 쓰는 것은 `SystemROMS\Common\`에 둡니다.
 
 | 파일 (`Common`) | 쓰는 곳 |
 |---|---|
 | `DISK2.ROM` (256 바이트) | Disk II 부트 ROM. 없으면 대체 ROM |
-| `VIDEX.ROM`, `VIDEXCHR.ROM` | ][+ 의 80칸 카드 |
+| `VIDEX.ROM`, `VIDEXCHR.ROM` | ][+의 80칸 카드 |
 
-다른 이름의 ROM 은 메뉴의 **기종 → ROM 고르기** 에서 고를 수 있습니다.
+다른 이름의 ROM은 메뉴의 **기종 → ROM 고르기**에서 고를 수 있습니다.
 
 ### MIDI 음원별 (`MidiSound\`)
 
@@ -244,16 +245,16 @@ ROM 은 저작권이 있어 배포하지 않습니다. 파일 이름이 아래�
 | CM-64 (위의 한 쪽 + CM-32P) | `MT32` | `cm-32_p__1.0.0.am27c512.7d.ic9`, `cm32p_wave0.bin`, `cm32p_wave1.bin`, `cm32p_wave2.bin` |
 | SC-55 mkII | `SC55` | `rom1.bin`, `rom2.bin`, `waverom1.bin`, `waverom2.bin`, `rom_sm.bin` |
 | SC-55 | `SC55` | `sc55_rom1.bin`, `sc55_rom2.bin`, `sc55_waverom1.bin`, `sc55_waverom2.bin`, `sc55_waverom3.bin` |
-| SC-155 | `SC155` + `SC55` | `sc155_internal.bin`, `sc155_program_1.00-rev1.bin` 과 SC-55 의 `sc55_waverom1~3.bin` |
-| SC-55ST | `SC55ST` + `SC55` | `sc55st_program_1.00.bin` 과 SC-55 mkII 의 `rom1.bin`, `waverom1.bin`, `waverom2.bin`, `rom_sm.bin` |
-| SC-B55 | `SCB55` + `SC55` | `scb55_internal.bin`, `scb55_program.bin` 과 SC-55 mkII 의 `waverom1.bin`, `waverom2.bin` |
+| SC-155 | `SC155` + `SC55` | `sc155_internal.bin`, `sc155_program_1.00-rev1.bin`과 SC-55의 `sc55_waverom1~3.bin` |
+| SC-55ST | `SC55ST` + `SC55` | `sc55st_program_1.00.bin`과 SC-55 mkII의 `rom1.bin`, `waverom1.bin`, `waverom2.bin`, `rom_sm.bin` |
+| SC-B55 | `SCB55` + `SC55` | `scb55_internal.bin`, `scb55_program.bin`과 SC-55 mkII의 `waverom1.bin`, `waverom2.bin` |
 | SCC-1A | `SCC1A` | `scc1a_internal.bin`, `scc1a_program_1.30.bin`, `scc1a_wave0.bin`, `scc1a_wave1.bin`, `scc1a_wave2.bin` |
-| SC-88 · SC-88VL | `SC88` | `sc88_control_1.01.bin` (VL 은 `sc88vl_control_1.04.bin`), `sc88_wave0.bin` ~ `sc88_wave3.bin` |
-| XP-GS | `XPGS` + `SC88` | `xpgs_control.bin`, `xpgs_wave4.bin` 과 SC-88 의 웨이브 4개 |
+| SC-88 · SC-88VL | `SC88` | `sc88_control_1.01.bin` (VL은 `sc88vl_control_1.04.bin`), `sc88_wave0.bin` ~ `sc88_wave3.bin` |
+| XP-GS | `XPGS` + `SC88` | `xpgs_control.bin`, `xpgs_wave4.bin`과 SC-88의 웨이브 4개 |
 | SC-88Pro | `SC88PRO` | `sc88pro_control_1.02.bin`, `sc88pro_wave0.bin`, `sc88pro_wave1.bin`, `sc88pro_wave2.bin` |
-| VE-GS Pro | `VEGSPRO` + `SC88PRO` | `vegspro_control.bin` 과 SC-88Pro 의 웨이브 3개 |
-| SC-880 | `SC880` + `SC88PRO` | `sc880_control_1.04.bin` 과 SC-88Pro 의 웨이브 3개 |
-| SK-88Pro | `SK88PRO` + `SC88PRO` | `sk88pro_program_1.01.bin` 과 SC-88Pro 의 펌웨어·웨이브 |
+| VE-GS Pro | `VEGSPRO` + `SC88PRO` | `vegspro_control.bin`과 SC-88Pro의 웨이브 3개 |
+| SC-880 | `SC880` + `SC88PRO` | `sc880_control_1.04.bin`과 SC-88Pro의 웨이브 3개 |
+| SK-88Pro | `SK88PRO` + `SC88PRO` | `sk88pro_program_1.01.bin`과 SC-88Pro의 펌웨어·웨이브 |
 | SC-8820 | `SC8820` | `sc8820_internal.bin`, `sc8820_program_2000-11-28.bin`, `sc8820_wave0.bin`, `sc8820_wave1.bin` |
 | SC-8850 | `SC8850` | `sc8850_internal.bin`, `sc8850_data.bin`, `sc8850_wave_unscrambled.bin`, `sc8850_program.bin` |
 | JV-1080 | `JV1080` | `jv1080_internal.bin`, `jv1080_program.bin`, `jv1080_wave0.bin` ~ `jv1080_wave3.bin` |
@@ -263,7 +264,7 @@ ROM 은 저작권이 있어 배포하지 않습니다. 파일 이름이 아래�
 
 ## 지원 하드웨어
 
-X86MSX 에서 개발한 드라이버를 함께 씁니다. **X86APPLEII 에서는 실제 PC 로 칩마다 확인하지 않았습니다.**
+X86MSX에서 개발한 드라이버를 함께 씁니다. **X86APPLEII에서는 실제 PC로 칩마다 확인하지 않았습니다.**
 X86MSX 에서의 확인 상태는 [X86MSX 지원 하드웨어 표](https://github.com/taewoo725-maker/NEWX86MSX#지원-하드웨어)에 있습니다.
 
 | 종류 | 지원 |
@@ -275,24 +276,24 @@ X86MSX 에서의 확인 상태는 [X86MSX 지원 하드웨어 표](https://githu
 
 ## 아직 안 되는 것
 
-- `.d13` (13섹터) 디스크, Uthernet II 의 MACRAW 방식
+- `.d13` (13섹터) 디스크, Uthernet II의 MACRAW 방식
 - IIgs 디버거, 가상 하드에서 GS/OS
 - MIDI 설정의 공간 음향·MIDI IN·녹음기
 
 ## 소스에서 만들기
 
-Rust 도구 모음은 `rust-toolchain.toml` 에 적혀 있습니다. 의존 크레이트는 `vendor/` 에 있어 인터넷 없이 빌드합니다.
+Rust 도구 모음은 `rust-toolchain.toml`에 적혀 있습니다. 의존 크레이트는 `vendor/`에 있어 인터넷 없이 빌드합니다.
 
 ```
 cargo build --release --offline -p a2-shell --bin x86apple2 --target x86_64-unknown-uefi
 cargo test --release --offline -p a2-core -p a2-midi -p a2-shell --lib
 ```
 
-만들어진 `target/x86_64-unknown-uefi/release/x86apple2.efi` 를 USB 의 `EFI/BOOT/BOOTX64.EFI` 로 복사하고, `usb/DRV/` 를 USB 의 `DRV/` 로 복사합니다.
-ROM 은 USB 의 `SystemROMS/` 에 넣습니다.
+만들어진 `target/x86_64-unknown-uefi/release/x86apple2.efi`를 USB의 `EFI/BOOT/BOOTX64.EFI`로 복사하고, `usb/DRV/`를 USB의 `DRV/`로 복사합니다.
+ROM은 USB의 `SystemROMS/`에 넣습니다.
 
-드라이버 블록 소스는 `drivers/<칩>_v1/` 에 있습니다. 블록과 펌웨어(라이선스 글 포함)는 `usb/DRV/` 에 있습니다.
+드라이버 블록 소스는 `drivers/<칩>_v1/`에 있습니다. 블록과 펌웨어(라이선스 글 포함)는 `usb/DRV/`에 있습니다.
 
 ## 라이선스
 
-GNU GPL v3 이상 ([LICENSE.txt](LICENSE.txt)). 함께 쓴 코드의 출처는 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) 에 있습니다.
+GNU GPL v3 이상 ([LICENSE.txt](LICENSE.txt)). 함께 쓴 코드의 출처는 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)에 있습니다.

@@ -98,4 +98,4 @@ made in Kim.T.W. 수정일 : 2026-12-30
 - **켤 때마다 저절로 다시 시작하면:** 전원을 끄고 알려 준다.
 
 ## 아직 안 되는 것 (확인하지 않아도 됨)
-터치패드, `.d13`(13섹터) 디스크, Uthernet II 의 MACRAW 방식, IIgs 디버거, 가상 하드에서 GS/OS, MIDI 설정의 공간 음향·MIDI IN·녹음기.
+PS/2 마우스·터치패드, USB 키보드에서 누르고 있는 키의 반복, `.d13`(13섹터) 디스크, Uthernet II 의 MACRAW 방식, IIgs 디버거, 가상 하드에서 GS/OS, MIDI 설정의 공간 음향·MIDI IN·녹음기.

@@ -6,10 +6,10 @@
 ## 지금 상태
 | 항목 | 값 |
 |---|---|
-| 판 | 3.3.6 (2026-12-30, 태그·릴리즈는 아직) |
+| 판 | 3.3.6 (2026-12-30, 태그·릴리즈 `v3.3.6`) |
 | 기종 | Apple ][ · ][+ · //e · //e Enhanced · //c · //c+ · IIgs (ROM 01·03) · Laser 128 · 128EX · 128EX2 |
 | 확인 | 호스트 시험, QEMU. **실기 부팅은 아직** |
-| git | GitHub `taewoo725-maker/x86appleii`, 태그 `v3.3.5`. 이전 C 판(2.9.10)은 `X86APPLEII` 태그 |
+| git | GitHub `taewoo725-maker/x86appleii`, 태그 `v3.3.6`. 이전 C 판(2.9.10)은 `X86APPLEII` 태그 |
 | 릴리스 | GitHub 릴리스: `BOOTX64.EFI`, `img`·`full`·`usb-addon` zip. 개인판은 올리지 않는다 |
 | 배포 폴더 | 만드는 자리는 `x86appleii-r v3.3.0\v<판>\`, 도구는 `tools\make_release.py` (저장소에는 넣지 않음) |
 

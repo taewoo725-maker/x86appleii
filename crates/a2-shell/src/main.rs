@@ -378,7 +378,7 @@ fn run(t: &BspToken) -> Option<()> {
 
     let mut kb = Keyboard::new();
     let mut usb_kbds = [UsbKbd::default(); 8];
-    let mut own_kbd = UsbKbd::default();
+    let mut own_kbds = [UsbKbd::default(); 2]; // 넘겨받은 USB 의 키보드마다
     let mut typed = Typed { b: [0; 48], n: 0 };
     let mut last_key = 0u8;
     let mut typed_count = 0u32;
@@ -579,12 +579,16 @@ fn run(t: &BspToken) -> Option<()> {
             }
         });
         hal::uefi::usbkbd::poll(t, |i, r| usb_kbds[i & 7].report(r, &mut kb, &mut put));
+        // USB 키보드는 누르고 있어도 보고가 한 번뿐이라 반복은 여기서
+        if let Some(k) = kb.repeat(hal::time::tsc() / (tsc_hz / 1000).max(1)) {
+            put(k);
+        }
         let mut clicks: [Option<(i32, i32, u8)>; 16] = [None; 16];
         if let Some(u) = usb.as_mut() {
             // 글자가 하나 나오면 나머지 보고는 다음 바퀴에: 화면이 밀려도 그 글자를 누른 때의 Ctrl·Shift 로 본다
             let mut got = false;
-            while !got && let Some(r) = u.poll_key_report() {
-                own_kbd.report(&r, &mut kb, &mut |k| {
+            while !got && let Some((i, r)) = u.poll_key_report() {
+                own_kbds[usize::from(i) & 1].report(&r, &mut kb, &mut |k| {
                     got = true;
                     put(k);
                 });

@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-30
 //! PC 키보드 → Apple II 글자. PS/2(세트 1 스캔 코드)와 USB(HID 보고) 둘 다 같은 키 번호로 바꾼 뒤 한 곳에서 다룬다.
 //! Apple II 는 눌린 키 하나의 7비트 ASCII 를 읽으므로, 여기서 나오는 것도 그 글자다(영문 대소문자는 Caps Lock 과 Shift, ][+ 는 코어가 대문자로 바꿈. 화살표는 $08·$15·$0B·$0A).
 
@@ -32,6 +32,10 @@ const LALT: Code = 0x38;
 const RALT: Code = 0xB8;
 const CAPS: Code = 0x3A;
 
+/// USB 키보드의 키 반복: 처음까지·그 뒤 간격 (ms). PS/2 는 키보드가 스스로 되풀이한다
+pub const REPEAT_DELAY_MS: u64 = 500;
+pub const REPEAT_MS: u64 = 67;
+
 /// 누른 키 하나
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Key {
@@ -47,8 +51,10 @@ pub enum Key {
 pub struct Keyboard {
     /// Caps Lock (대문자 고정). 켤 때 켜져 있음
     pub caps: bool,
-    /// 누르고 있는 글자 키 (0 = 없음)
+    /// 마지막에 누른 키 (0 = 없음)
     held: Code,
+    /// 반복할 USB 키와 다음 때 (때가 없으면 다음 [`Self::repeat`] 부터 잼)
+    repeating: Option<(Code, Option<u64>)>,
     shift: [bool; 2],
     ctrl: [bool; 2],
     alt: [bool; 2],
@@ -76,12 +82,28 @@ impl Default for Keyboard {
 
 impl Keyboard {
     pub fn new() -> Self {
-        Self { caps: true, held: 0, shift: [false; 2], ctrl: [false; 2], alt: [false; 2], e0: false, skip: 0, keypad: [false; 13], down: [false; 256], log: [(0, 0); 16], logged: 0, taken: 0 }
+        Self { caps: true, held: 0, repeating: None, shift: [false; 2], ctrl: [false; 2], alt: [false; 2], e0: false, skip: 0, keypad: [false; 13], down: [false; 256], log: [(0, 0); 16], logged: 0, taken: 0 }
     }
 
-    /// 글자 키를 누르고 있는지 (//e 의 `$C010` 비트 7)
+    /// 글자 키를 하나라도 누르고 있는지 (//e 의 `$C010` 비트 7)
     pub fn key_down(&self) -> bool {
-        self.held != 0
+        (0..=u8::MAX).any(|code| self.down[usize::from(code)] && matches!(self.translate(code), Some(Key::Ascii(_))))
+    }
+
+    /// USB 키보드에서 누르고 있는 글자 키의 반복. 화면마다 부르며, 때가 되면 그 글자를 한 번 더 낸다
+    pub fn repeat(&mut self, now_ms: u64) -> Option<Key> {
+        let (code, due) = self.repeating?;
+        let Some(due) = due else {
+            self.repeating = Some((code, Some(now_ms + REPEAT_DELAY_MS)));
+            return None;
+        };
+        if now_ms < due {
+            return None;
+        }
+        // 화면이 밀렸어도 한꺼번에 몰아 내지 않는다
+        self.repeating = Some((code, Some(now_ms + REPEAT_MS)));
+        let k = self.translate(code)?;
+        self.emit(code, k)
     }
 
     /// 지금 누른 글자 키가 Backspace 인지 (← 와 같은 글자를 내므로 창에서 가릴 때)
@@ -160,8 +182,10 @@ impl Keyboard {
 
     /// 키 번호의 누름·뗌
     pub fn event(&mut self, code: Code, press: bool) -> Option<Key> {
-        if let Some(d) = self.down.get_mut(usize::from(code)) {
-            *d = press;
+        let was_down = self.down[usize::from(code)];
+        self.down[usize::from(code)] = press;
+        if !press && self.repeating.is_some_and(|(c, _)| c == code) {
+            self.repeating = None;
         }
         if let Some(k) = code.checked_sub(0x47).and_then(|i| self.keypad.get_mut(usize::from(i))) {
             *k = press;
@@ -175,13 +199,13 @@ impl Keyboard {
             RALT => self.alt[1] = press,
             CAPS => {
                 // 누르고 있어 되풀이되는 것은 세지 않음
-                if press && self.held != CAPS {
+                if press && !was_down {
                     self.caps = !self.caps;
                 }
-                self.held = if press { CAPS } else { 0 };
             }
             _ if press => {
                 self.held = code;
+                self.repeating = None;
                 let k = self.translate(code).or_else(|| hotkeys::name(code).map(|_| Key::Other(code)))?;
                 return self.emit(code, k);
             }
@@ -266,6 +290,10 @@ impl UsbKbd {
                 && sc != 0
                 && let Some(k) = kb.event(sc, true)
             {
+                // 글자만 반복한다 (F 키·단축키 전용 키는 한 번)
+                if matches!(k, Key::Ascii(_)) {
+                    kb.repeating = Some((sc, None));
+                }
                 out(k);
             }
         }
@@ -344,6 +372,55 @@ mod tests {
         u.report(&[0; 8], &mut k, &mut |_| {});
         assert!(!k.keypad.contains(&true));
         assert_eq!(k.press_info().0, 0x4B);
+    }
+
+    #[test]
+    fn key_down_counts_every_held_key() {
+        let mut k = Keyboard::new();
+        k.ps2(0x1E); // A
+        k.ps2(0x30); // B
+        k.ps2(0xB0); // B 뗌
+        assert!(k.key_down(), "A 는 아직 눌려 있음");
+        k.ps2(0x3A); // Caps Lock 눌렀다 뗌
+        k.ps2(0xBA);
+        assert!(k.key_down());
+        k.ps2(0x9E);
+        assert!(!k.key_down());
+        k.ps2(0x3B); // F1 은 글자 키가 아님
+        assert!(!k.key_down());
+    }
+
+    #[test]
+    fn usb_keys_repeat_until_released() {
+        let (mut k, mut u) = (Keyboard::new(), UsbKbd::default());
+        u.report(&[0, 0, 0x4F, 0, 0, 0, 0, 0], &mut k, &mut |_| {}); // →
+        assert_eq!(k.repeat(1000), None, "여기서부터 잼");
+        assert_eq!(k.repeat(1499), None);
+        assert_eq!(k.repeat(1500), Some(Key::Ascii(0x15)));
+        assert_eq!(k.repeat(1566), None);
+        assert_eq!(k.repeat(1567), Some(Key::Ascii(0x15)));
+        assert_eq!(k.repeat(9000), Some(Key::Ascii(0x15)));
+        assert_eq!(k.repeat(9001), None, "밀린 만큼 몰아 내지 않음");
+        u.report(&[0; 8], &mut k, &mut |_| {});
+        assert_eq!(k.repeat(20000), None);
+        // F8 은 반복하지 않고, PS/2 키는 키보드가 스스로 반복한다
+        u.report(&[0, 0, 0x41, 0, 0, 0, 0, 0], &mut k, &mut |_| {});
+        assert_eq!((k.repeat(30000), k.repeat(40000)), (None, None));
+        k.ps2(0x1E);
+        assert_eq!((k.repeat(50000), k.repeat(60000)), (None, None));
+    }
+
+    /// 키보드마다 지난 보고를 따로 두면, 한쪽의 보고가 다른 쪽의 Shift 를 풀지 않는다
+    #[test]
+    fn two_usb_keyboards_keep_their_own_keys() {
+        let (mut k, mut kbds) = (Keyboard::new(), [UsbKbd::default(); 2]);
+        kbds[0].report(&[0x02, 0, 0, 0, 0, 0, 0, 0], &mut k, &mut |_| {});
+        kbds[1].report(&[0, 0, 0x04, 0, 0, 0, 0, 0], &mut k, &mut |_| {});
+        assert!(k.shift_down());
+        kbds[1].report(&[0; 8], &mut k, &mut |_| {});
+        assert!(k.shift_down());
+        kbds[0].report(&[0; 8], &mut k, &mut |_| {});
+        assert!(!k.shift_down());
     }
 
     #[test]

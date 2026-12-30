@@ -78,7 +78,7 @@ pub type Svc = Client<'static, CH, Q>;
 static SH: Shared<CH, Q> = Shared::new();
 /// IO 코어가 읽은 키·마우스 사건을 메인에 넘기는 링.
 /// 키보드 원본 보고(8 바이트: 수식 키·예약·키 6개) — 해석은 받는 쪽이 한다.
-static KEYS: SpscRing<[u8; 8], 64> = SpscRing::new();
+static KEYS: SpscRing<(u8, [u8; 8]), 64> = SpscRing::new();
 static MICE: SpscRing<MouseEvent, 64> = SpscRing::new();
 /// 게임패드·조이스틱 상태(해석한 것 — 장치 종류와 함께). 메인이 최신 것만 보면 된다.
 static PADS: SpscRing<(PadKind, PadState), 16> = SpscRing::new();
@@ -425,7 +425,7 @@ struct IoState {
     midi_out: Option<Consumer<'static, u8, 2048>>,
     midi_in: Option<Producer<'static, u8, 1024>>,
     pad_tx: Option<Producer<'static, (PadKind, PadState), 16>>,
-    key_tx: Option<Producer<'static, [u8; 8], 64>>,
+    key_tx: Option<Producer<'static, (u8, [u8; 8]), 64>>,
     mouse_tx: Option<Producer<'static, MouseEvent, 64>>,
     /// USB 랜(켰을 때만). `net` 은 유선의 IP 스택, `ionic` 은 그 스택이 부르는 랜카드 손잡이(따로 잡은 메모리 안)
     nic: Option<UsbNic>,
@@ -713,12 +713,12 @@ impl IoState {
         let x = &mut self.vol.disk_mut().x;
         let mut gone = [None; INPUTS * 2];
         let mut n = 0;
-        for k in self.kbds.iter_mut().flatten() {
+        for (i, k) in self.kbds.iter_mut().enumerate().filter_map(|(i, k)| Some((i, k.as_mut()?))) {
             if let Some(g) = x.watch_kbd(k) {
                 gone[n] = Some(g);
                 n += 1;
                 if let Some(tx) = self.key_tx.as_ref() {
-                    let _ = tx.push([0; 8]); // 모든 키 뗌
+                    let _ = tx.push((i as u8, [0; 8])); // 그 키보드의 키 모두 뗌
                 }
                 #[cfg(feature = "diag")]
                 wifisvc::dlog::push(format_args!("usb attach: kbd {:04X}:{:04X} removed (slot {})", k.vendor_product().0, k.vendor_product().1, g.slot));
@@ -824,11 +824,11 @@ impl IoState {
         let (pad, pad2, pad_tx, mice, mouse_tx) = unsafe { (&mut (*p).pad, &mut (*p).pad2, &(*p).pad_tx, &mut (*p).mice, &(*p).mouse_tx) };
         // SAFETY: 위와 같음.
         let (midi, midi_out, midi_dead, midi_in) = unsafe { (&mut (*p).midi, &mut (*p).midi_out, &mut (*p).midi_dead, &(*p).midi_in) };
-        for (k, tx) in kbds.iter_mut().flatten().filter_map(|k| Some((k, key_tx.as_ref()?))) {
+        for (i, k, tx) in kbds.iter_mut().enumerate().filter_map(|(i, k)| Some((i, k.as_mut()?, key_tx.as_ref()?))) {
             while let Some(r) = k.poll_report(x) {
                 #[cfg(feature = "diag")]
                 ALIVE[2].fetch_add(1, Ordering::Relaxed);
-                if tx.push(r).is_err() {
+                if tx.push((i as u8, r)).is_err() {
                     break; // 가득이면 버린다(메인이 오래 안 읽음)
                 }
             }
@@ -1414,7 +1414,7 @@ fn pick_boot(t: &BspToken, pcis: &[Option<PciDev>], boot_path: &[u8]) -> Option<
 /// 켜진 파일 서비스. 메인 코어가 가진다.
 pub struct Storage {
     client: Svc,
-    keys: Consumer<'static, [u8; 8], 64>,
+    keys: Consumer<'static, (u8, [u8; 8]), 64>,
     mice: Consumer<'static, MouseEvent, 64>,
     pads: Consumer<'static, (PadKind, PadState), 16>,
     midi_tx: Producer<'static, u8, 2048>,
@@ -1935,7 +1935,7 @@ impl Storage {
 
     /// IO 코어가 읽어 둔 키보드 보고 하나(원본 8 바이트: 수식 키 + 예약 + 키 6개). 기다리지 않는다(프레임마다 비울 때까지 불러도 됨).
     /// 펌웨어 USB 키보드 보고와 같은 모양이라 같은 해석기에 그대로 넣으면 된다.
-    pub fn poll_key_report(&mut self) -> Option<[u8; 8]> {
+    pub fn poll_key_report(&mut self) -> Option<(u8, [u8; 8])> {
         self.keys.pop()
     }
 

@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-11-24
+// made in Kim.T.W. 수정일 : 2026-12-30
 //! USB 키보드 — 펌웨어 USB 스택(`EFI_USB_IO`) 위에서 부트 보고를 직접 받기. 9.0.23 `uefi/usbkbd.c` 와 같은 길 (S1b).
 //!
 //! 펌웨어 USB 스택(컨트롤러·허브·저장장치)은 그대로 두고, 키보드 인터페이스(HID 부트 키보드 3/1/1)에서만
@@ -42,6 +42,8 @@ struct Slot {
     head: AtomicU32,
     tail: AtomicU32,
     error: AtomicBool,
+    /// 뽑혔다: 다음 [`poll`] 에서 "모두 뗌"을 한 번 낸다 (눌린 키가 남아 반복되지 않게)
+    gone: AtomicBool,
 }
 
 static SLOTS: [Slot; MAX_KBD] = [const {
@@ -55,6 +57,7 @@ static SLOTS: [Slot; MAX_KBD] = [const {
         head: AtomicU32::new(0),
         tail: AtomicU32::new(0),
         error: AtomicBool::new(false),
+        gone: AtomicBool::new(false),
     }
 }; MAX_KBD];
 static LAST_N: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -159,6 +162,7 @@ pub fn scan(t: &BspToken) -> usize {
     for s in &SLOTS {
         if s.used.load(Ordering::Relaxed) && !hs[..n].iter().any(|&h| h as usize == s.handle.load(Ordering::Relaxed)) {
             s.used.store(false, Ordering::Release);
+            s.gone.store(true, Ordering::Release);
         }
     }
     for &h in &hs[..n] {
@@ -189,6 +193,9 @@ pub fn count() -> usize {
 /// 받은 보고를 꺼내 `out(키보드 번호, 보고)` 로 (9.0.23 `kbd_usb_poll`). 전송 오류면 "모두 뗌"을 넣고 다시 시작.
 pub fn poll(_t: &BspToken, mut out: impl FnMut(usize, &[u8; 8])) {
     for (i, s) in SLOTS.iter().enumerate() {
+        if s.gone.swap(false, Ordering::AcqRel) {
+            out(i, &[0; 8]);
+        }
         if !s.used.load(Ordering::Acquire) {
             continue;
         }

@@ -338,6 +338,21 @@ mod tests {
         m
     }
 
+    /// 한 번도 접근하지 않은 Phasor 도, Phasor 를 뺀 자리의 Mockingboard 도 상태 크기가 맞는다
+    #[test]
+    fn sound_board_kind_is_set_when_plugged() {
+        let mut m = with(System::Plus, &[(Place::Slot(4), Card::Phasor)]);
+        for card in [Card::Phasor, Card::Mockingboard, Card::Phasor] {
+            let mut s = *m.slots();
+            s.card[4] = card;
+            m.set_slots(s);
+            m.power_on();
+            let mut out = std::vec![0; m.state_size()];
+            assert_eq!(m.save_state(&mut out), Some(out.len()), "{card:?}");
+            assert!(m.load_state(&out).is_ok(), "{card:?}");
+        }
+    }
+
     /// 6502 프로그램을 `$0300` 에서 몇 프레임
     fn run(m: &mut Machine, code: &[u8], frames: usize) {
         m.poke(0x300, code);

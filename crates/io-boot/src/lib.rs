@@ -793,7 +793,7 @@ impl IoState {
             return;
         }
         MEDIA_GEN.fetch_add(1, Ordering::AcqRel);
-        self.srv.forget_cache(); // 읽기 창고: 둘째 USB 가 빠졌거나 바뀜
+        self.srv.forget_cache_for(DRIVE2); // 읽기 창고: 둘째 USB 가 빠졌거나 바뀜
         #[cfg(feature = "diag")]
         wifisvc::dlog::push(format_args!("usb stick 2: {ev:?} (port {} route {:X})", m2.port(), m2.route()));
         self.two.vol = match ev {

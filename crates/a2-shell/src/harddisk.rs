@@ -116,6 +116,9 @@ struct Virt {
     label: ([u8; 15], usize),
     /// 되돌려 쓰지 않은 것이 있으면 마지막으로 쓴 때
     wrote: Option<u64>,
+    /// 지난번에 다 쓰지 못함: `wait` 화면 뒤에 다시
+    unsaved: bool,
+    wait: u32,
 }
 
 /// USB 를 [`vprodos::Host`] 로
@@ -149,6 +152,9 @@ pub enum Kind {
     /// //c+ 와 IIgs 의 3.5 드라이브
     Disk35,
 }
+
+/// 되돌려 쓰기에 실패한 뒤 다시 해 보기까지의 화면 수 (약 30초)
+const RETRY_FRAMES: u32 = 1800;
 
 pub struct HardDisks {
     kind: Kind,
@@ -228,7 +234,9 @@ impl HardDisks {
         if self.units.iter().enumerate().any(|(u, x)| u != unit && x.as_ref().is_some_and(|x| x.name == name)) {
             return "다른 드라이브에 든 파일입니다";
         }
-        self.flush(files, st, unit);
+        if !self.flush(files, st, unit) {
+            return "가상 하드를 USB 에 쓰지 못해 바꾸지 않았습니다";
+        }
         if virt {
             return self.mount(t, files, st, apple, unit, name);
         }
@@ -263,7 +271,7 @@ impl HardDisks {
         if self.virt[unit].is_none() {
             let get = |n| hal::uefi::alloc_pages(t, n, false);
             let (Some(img), Some(rec), Some(scratch)) = (get(vprodos::IMAGE), get(vprodos::RECORDS), get(vprodos::SCRATCH)) else { return NO_MEMORY };
-            self.virt[unit] = Some(Virt { vol: Volume::new(img, rec, scratch), label: ([0; 15], 0), wrote: None });
+            self.virt[unit] = Some(Virt { vol: Volume::new(img, rec, scratch), label: ([0; 15], 0), wrote: None, unsaved: false, wait: 0 });
         }
         let Some(v) = self.virt[unit].as_mut() else { return NO_MEMORY };
         let dir = folder(&name);
@@ -274,7 +282,7 @@ impl HardDisks {
         apple.eject_hdd(unit);
         self.units[unit] = None;
         self.cached = None;
-        v.wrote = None;
+        (v.wrote, v.unsaved) = (None, false);
         let label = name.as_str().trim_end_matches('/');
         if let Err(why) = v.vol.build(&mut Usb { files, st }, dir.as_str(), label) {
             return why;
@@ -288,35 +296,89 @@ impl HardDisks {
         ""
     }
 
-    /// 가상 하드에 쓴 것을 폴더에 되돌린다
-    pub fn flush(&mut self, files: &mut Files, st: &mut Storage, unit: usize) {
-        let (Some(x), Some(v)) = (&self.units[unit], self.virt[unit].as_mut()) else { return };
-        if !is_virtual(&x.name) || v.wrote.take().is_none() {
-            return;
+    /// 가상 하드에 쓴 것을 폴더에 되돌린다. 다 쓰지 못했으면 `false` (남은 것은 다음에 다시)
+    pub fn flush(&mut self, files: &mut Files, st: &mut Storage, unit: usize) -> bool {
+        let (Some(x), Some(v)) = (&self.units[unit], self.virt[unit].as_mut()) else { return true };
+        if !is_virtual(&x.name) || (v.wrote.take().is_none() && !v.unsaved) {
+            return true;
         }
         let dir = folder(&x.name);
         let r = v.vol.sync(&mut Usb { files, st }, dir.as_str(), v.label);
         crate::diag_note(format_args!("vhd: unit {} written {} removed {} failed {} kept {}", unit + 1, r.written, r.removed, r.failed, r.kept));
+        (v.unsaved, v.wait) = (r.failed, RETRY_FRAMES);
         if r.failed {
             self.said = "가상 하드를 USB 에 다 쓰지 못했습니다";
         } else if r.kept {
             self.said = "볼륨이 새로 포맷되었거나 비어, 폴더의 파일은 지우지 않았습니다";
         }
+        !r.failed
     }
 
-    pub fn flush_all(&mut self, files: &mut Files, st: &mut Storage) {
-        (0..UNITS).for_each(|u| self.flush(files, st, u));
+    pub fn flush_all(&mut self, files: &mut Files, st: &mut Storage) -> bool {
+        (0..UNITS).fold(true, |ok, u| self.flush(files, st, u) & ok)
     }
 
-    /// 화면마다: 2초 동안 더 쓰지 않았으면 되돌려 쓴다. 알릴 것이 있으면 돌려줌
+    /// 쌓인 알림을 버린다 (부른 쪽이 따로 알릴 때)
+    pub fn hush(&mut self) {
+        self.said = "";
+    }
+
+    /// 화면마다: 2초 동안 더 쓰지 않았으면 되돌려 쓰고, 실패한 것은 잠시 뒤 다시. 알릴 것이 있으면 돌려줌
     pub fn step(&mut self, files: &mut Files, st: &mut Storage, idle: u64) -> Note {
         let now = hal::time::tsc();
         for u in 0..UNITS {
-            if self.virt[u].as_ref().and_then(|v| v.wrote).is_some_and(|w| now.saturating_sub(w) > idle) {
+            let Some(v) = self.virt[u].as_mut() else { continue };
+            v.wait = v.wait.saturating_sub(1);
+            let due = v.wrote.map_or(v.unsaved && v.wait == 0, |w| now.saturating_sub(w) > idle);
+            if due {
                 self.flush(files, st, u);
             }
         }
         core::mem::take(&mut self.said)
+    }
+
+    /// 지금 가상 하드 내용의 지문 (가상 하드가 아니면 0)
+    fn fingerprint(&self, unit: usize) -> u64 {
+        match (&self.units[unit], &self.virt[unit]) {
+            (Some(x), Some(v)) if is_virtual(&x.name) => v.vol.fingerprint(),
+            _ => 0,
+        }
+    }
+
+    /// 상태 저장 때: 가상 하드의 지문을 상태 파일 곁에 적는다
+    pub fn save_marks(&self, files: &mut Files, st: &mut Storage, state: &str) {
+        let marks = [0, 1].map(|u| self.fingerprint(u));
+        if marks != [0; UNITS] {
+            let mut data = [0u8; 8 * UNITS];
+            for (to, m) in data.as_chunks_mut::<8>().0.iter_mut().zip(marks) {
+                *to = m.to_le_bytes();
+            }
+            let mut p = crate::Line::new();
+            let _ = core::fmt::Write::write_fmt(&mut p, format_args!("{state}.VHD"));
+            if !files.write(st, p.as_str(), &data) {
+                crate::diag_note(format_args!("vhd: {} not written", p.as_str()));
+            }
+        }
+    }
+
+    /// 상태를 불러온 뒤: 가상 하드가 저장할 때와 다르면 (Apple 이 기억하는 배치와 어긋나 파일이 깨질 수 있으므로) 쓰기 금지. 모두 같으면 `true`
+    pub fn check_marks(&mut self, files: &mut Files, st: &mut Storage, apple: &mut dyn Drives, state: &str) -> bool {
+        let now = [0, 1].map(|u| self.fingerprint(u));
+        if now == [0; UNITS] {
+            return true;
+        }
+        let mut data = [0u8; 8 * UNITS];
+        let mut p = crate::Line::new();
+        let _ = core::fmt::Write::write_fmt(&mut p, format_args!("{state}.VHD"));
+        let read = files.read(st, p.as_str(), &mut data) == Ok(data.len());
+        let mut same = true;
+        for (u, (now, was)) in now.into_iter().zip(data.as_chunks::<8>().0).enumerate() {
+            if now != 0 && !(read && u64::from_le_bytes(*was) == now) {
+                apple.set_hdd_protect(u, true);
+                same = false;
+            }
+        }
+        same
     }
 
     pub fn eject(&mut self, apple: &mut dyn Drives, unit: usize) {

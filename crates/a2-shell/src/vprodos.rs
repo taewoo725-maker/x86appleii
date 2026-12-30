@@ -1,4 +1,4 @@
-// made in Kim.T.W. 수정일 : 2026-12-29
+// made in Kim.T.W. 수정일 : 2026-12-30
 //! 가상 하드: USB 폴더를 ProDOS 볼륨(65535 블록)으로 메모리에 만들고, 쓴 것을 폴더에 되돌린다.
 //! 방식은 X86MSX 의 가상 하드(`msx-core/vfat.rs`)와 같다: 새 폴더는 만들고, 바뀐 파일은 통째로 다시 쓰고, 없어진 파일은 **맨 끝에** 지운다.
 //! 폴더는 지우지 않는다. 읽다가 이상하거나 쓰기에 실패하면, 또 볼륨을 새로 포맷했으면 아무 파일도 지우지 않는다.
@@ -340,6 +340,9 @@ impl<'a> Volume<'a> {
         loop {
             let path = if dir == 0 { Text::new(root) } else { self.path(root, usize::from(dir) - 1) }.ok_or("폴더 경로가 너무 깁니다")?;
             let mut full = false;
+            // 이 폴더에서 겹친 이름마다 다음에 붙일 번호
+            let mut numbers: [Option<(Pname, usize)>; 8] = [None; 8];
+            let mut turn = 0;
             let ok = host.list(path.get(), &mut |n, size, is_dir| {
                 if n.starts_with('.') || n.eq_ignore_ascii_case(MARKER) || n.eq_ignore_ascii_case("X86MSX.VHD") {
                     return;
@@ -357,10 +360,21 @@ impl<'a> Volume<'a> {
                 (r.dir, r.kind, r.aux, r.parent, r.len) = (is_dir, kind, aux, dir, if is_dir { 0 } else { size as u32 });
                 let base = Pname::from(stem);
                 r.name = base;
-                let mut k = 2;
-                while self.find(dir, &r.name).is_some() {
+                // 같은 꼴의 이름이 많으면(한글은 모두 `.`) 지난 번호부터: 2 부터 다시 세면 파일 수의 세제곱이 된다
+                let slot = numbers.iter().position(|x| x.is_some_and(|(n, _)| n == base));
+                let mut k = slot.and_then(|i| numbers[i]).map_or(2, |(_, k)| k);
+                let taken = self.find(dir, &r.name).is_some();
+                if taken {
                     r.name = base.numbered(k);
-                    k += 1;
+                    while self.find(dir, &r.name).is_some() {
+                        k += 1;
+                        r.name = base.numbered(k);
+                    }
+                    let i = slot.unwrap_or_else(|| {
+                        turn = (turn + 1) % numbers.len();
+                        turn
+                    });
+                    numbers[i] = Some((base, k + 1));
                 }
                 self.put(self.top, &r);
             });
@@ -488,6 +502,12 @@ impl<'a> Volume<'a> {
             }
         }
         true
+    }
+
+    /// 볼륨 전체의 지문 (FNV-1a). 상태 저장 때와 같은 볼륨인지 본다. 0 은 "없음"이라 내지 않는다
+    pub fn fingerprint(&self) -> u64 {
+        let h = self.img.as_chunks::<8>().0.iter().fold(0xCBF2_9CE4_8422_2325u64, |h, w| (h ^ u64::from_le_bytes(*w)).wrapping_mul(0x0100_0000_01B3));
+        h.max(1)
     }
 
     /// Apple 이 쓴 것을 폴더에 되돌린다. `name` = [`Volume::build`] 직후의 [`Volume::name`]

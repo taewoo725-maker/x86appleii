@@ -19,6 +19,8 @@ pub struct Rec {
     buf: Option<&'static mut [u8]>,
     rgb: Option<&'static mut [u8]>,
     vid: Option<VidRec>,
+    /// 만들어 놓고 USB 에 못 쓴 AVI 의 길이 (0 = 없음). 버퍼에 남겨 두고 다시 쓴다
+    unsaved: usize,
     acc: [i16; ACC / 4],
     n: usize,
     ctr: u32,
@@ -28,11 +30,16 @@ pub struct Rec {
 
 impl Rec {
     pub const fn new() -> Self {
-        Self { buf: None, rgb: None, vid: None, acc: [0; ACC / 4], n: 0, ctr: 0, step: 4, sc: 1 }
+        Self { buf: None, rgb: None, vid: None, unsaved: 0, acc: [0; ACC / 4], n: 0, ctr: 0, step: 4, sc: 1 }
     }
 
     pub fn on(&self) -> bool {
         self.vid.is_some()
+    }
+
+    /// 저장하지 못한 녹화가 남아 있다
+    pub fn pending(&self) -> bool {
+        self.unsaved != 0
     }
 
     /// 녹화를 시작한다. 화면이 너무 크거나 메모리가 없으면 `false`
@@ -83,23 +90,37 @@ impl Rec {
 
     /// 멈추고 저장한다. 알림 글
     pub fn save(&mut self, files: &mut Files, st: &mut Storage) -> &'static str {
-        let (Some(mut v), Some(buf)) = (self.vid.take(), self.buf.as_deref_mut()) else {
+        let Some(buf) = self.buf.as_deref_mut() else { return "" };
+        if let Some(mut v) = self.vid.take() {
+            let Some(len) = v.finish(buf) else {
+                return "녹화한 화면이 없습니다";
+            };
+            crate::diag_note(format_args!("video: {} frames", v.frames));
+            self.unsaved = len;
+        }
+        let len = self.unsaved;
+        if len == 0 {
             return "";
-        };
-        let Some(len) = v.finish(buf) else {
-            return "녹화한 화면이 없습니다";
-        };
+        }
+        const FAIL: &str = "녹화 저장 실패 (Shift+PrtSc 로 다시 저장)";
         let _ = files.mkdirs(st, &[vidrec::DIR]);
         let mut next = 0;
-        let _ = files.list(st, vidrec::DIR, |name, _| {
+        // 목록을 못 읽으면 쓰지 않는다: 0000 부터 매기면 있는 파일을 덮는다
+        let listed = files.list(st, vidrec::DIR, |name, _| {
             if let Some(k) = vidrec::number_of(name) {
                 next = next.max(k + 1);
             }
         });
+        if listed.is_err() {
+            return FAIL;
+        }
         let mut path = a2_shell::textbuf::Buf::<64>::default();
         let _ = core::fmt::Write::write_fmt(&mut path, format_args!("{}/X86APPLE_{:04}{}", vidrec::DIR, next % 10000, vidrec::EXT));
         let ok = files.write(st, path.as_str(), &buf[..len]);
-        crate::diag_note(format_args!("video: {} {} bytes, {} frames {}", path.as_str(), len, v.frames, if ok { "OK" } else { "FAILED" }));
-        if ok { "녹화를 Video 폴더에 저장했습니다" } else { "녹화 저장 실패" }
+        crate::diag_note(format_args!("video: {} {} bytes {}", path.as_str(), len, if ok { "OK" } else { "FAILED" }));
+        if ok {
+            self.unsaved = 0;
+        }
+        if ok { "녹화를 Video 폴더에 저장했습니다" } else { FAIL }
     }
 }

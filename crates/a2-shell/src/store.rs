@@ -294,7 +294,7 @@ impl Store {
     }
 
     /// 상태 저장. `fixed` 가 있으면 그 이름, 없으면 다음 번호의 새 파일
-    pub fn save_state(&mut self, files: &mut Files, st: &mut Storage, disks: &mut Disks, apple: &mut Machine, speed: u8, fixed: Option<&str>) -> Note {
+    pub fn save_state(&mut self, files: &mut Files, st: &mut Storage, disks: &mut Disks, hard: &HardDisks, apple: &mut Machine, speed: u8, fixed: Option<&str>) -> Note {
         // 상태에는 디스크 이름만 남으므로 바뀐 내용을 먼저 파일에
         if !disks.save_all(files, st, apple) {
             return "디스크를 저장하지 못해 상태를 저장하지 않았습니다";
@@ -310,6 +310,7 @@ impl Store {
         if !files.write(st, Self::path(apple, name.as_str()).as_str(), &self.state[..statefile::file_size(n)]) {
             return "상태 저장 실패";
         }
+        hard.save_marks(files, st, Self::path(apple, name.as_str()).as_str());
         crate::diag_note(format_args!("state: saved {}", name.as_str()));
         if fixed.is_some() { "빠른 저장했습니다 (F7 로 불러오기)" } else { "새 파일에 상태를 저장했습니다 (Alt+F7 목록)" }
     }
@@ -361,7 +362,9 @@ impl Store {
         {
             apple.set_slots(s);
             if !apple.system().is_iic() && !s.has(Card::HardDisk) {
-                hard.flush_all(files, st);
+                if !hard.flush_all(files, st) {
+                    return ("가상 하드를 USB 에 쓰지 못해 불러오지 않았습니다", None);
+                }
                 (0..2).for_each(|u| hard.eject(apple, u));
             }
         }
@@ -372,16 +375,23 @@ impl Store {
             }
         }
         let mut missing = false;
+        // 1번과 2번을 맞바꾼 상태도 되게 먼저 모두 꺼낸다 (위에서 저장함)
+        for d in 0..2 {
+            disks.eject(files, Some(st), apple, d);
+        }
         for d in 0..2 {
             disks.protect[d] = head.protect[d];
-            let inserted = head.disk[d].is_some_and(|name| disks.insert(files, st, apple, d, name).is_empty());
-            if !inserted {
-                missing |= head.disk[d].is_some();
-                disks.eject(files, Some(st), apple, d);
+            if let Some(name) = head.disk[d] {
+                missing |= !disks.insert(files, st, apple, d, name).is_empty();
             }
         }
         if apple.load_state(body).is_err() {
             return ("상태 파일이 아니거나 다른 판입니다", None);
+        }
+        let at = Self::path(apple, name);
+        if !hard.check_marks(files, st, apple, at.as_str()) {
+            crate::diag_note(format_args!("state: loaded {name}, vhd protected"));
+            return ("상태를 불러왔지만 가상 하드 내용이 저장 때와 달라 쓰기 금지로 했습니다", Some(head.speed));
         }
         crate::diag_note(format_args!("state: loaded {name}"));
         (if missing { "상태를 불러왔지만 디스크 파일을 찾지 못했습니다" } else { "상태를 불러왔습니다" }, Some(head.speed))

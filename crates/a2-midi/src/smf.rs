@@ -127,7 +127,7 @@ impl SmfPlay {
     /// 한 틱의 값 (시간 단위로)
     fn tick_cost(&self, rate: u64) -> u64 {
         let tempo = if self.smpte { 1_000_000 } else { self.tempo };
-        tempo * rate
+        tempo.saturating_mul(rate)
     }
 
     /// 다음 이벤트를 가진 트랙 (틱이 같으면 앞 트랙 먼저 — 형식 1 에서 템포 트랙이 먼저)
@@ -151,7 +151,8 @@ impl SmfPlay {
         self.acc += u64::from(n) * unit;
         let rate = u64::from(rate.max(1));
         while let Some((ti, at)) = self.next_track() {
-            let cost = (at - self.tick) * self.tick_cost(rate);
+            // 터무니없는 시간·템포를 적은 파일에서 넘치지 않게
+            let cost = (at - self.tick).saturating_mul(self.tick_cost(rate));
             if cost >= self.acc {
                 break; // 창 끝과 같은 시각이면 다음 창의 0 번 표본
             }

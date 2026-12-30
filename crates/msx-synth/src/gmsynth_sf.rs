@@ -827,8 +827,10 @@ impl GmSynth {
         let mut pglob = [0i16; G_N];
         pglob[G_KEYR] = (127 << 8) as i16;
         pglob[G_VELR] = (127 << 8) as i16;
+        // 일부러 만든 파일이 음 하나에 수십억 번 돌게 하지 못하도록, 살피는 악기 영역 수의 한도
+        let mut budget = 100_000u32;
         let mut z = pb0;
-        while z < pb1 && z + 1 < sf.pbag.n {
+        while z < pb1 && z + 1 < sf.pbag.n && budget > 0 {
             let zo = u64::from(sf.pbag.off) + u64::from(z) * 4;
             let g0 = sf.r16(zo);
             let g1 = sf.r16(zo + 4);
@@ -857,7 +859,8 @@ impl GmSynth {
             let mut iglob = [0i16; G_N];
             inst_defaults(&mut iglob);
             let mut iz = ib0;
-            while iz < ib1 && iz + 1 < sf.ibag.n {
+            while iz < ib1 && iz + 1 < sf.ibag.n && budget > 0 {
+                budget -= 1;
                 let bo = u64::from(sf.ibag.off) + u64::from(iz) * 4;
                 let h0 = sf.r16(bo);
                 let h1 = sf.r16(bo + 4);

@@ -290,7 +290,7 @@ const NO_USB_SAVE: &str = "USB 를 넘겨받지 못해 저장할 수 없습니�
 const BOOT_NOW: Key = Key::Fn(0xFF);
 /// "상태 저장"을 켠 기종을 켠 뒤의 불러오기를 키처럼 넣는 번호
 const RESUME: Key = Key::Fn(0xFE);
-const UNSAVED: &str = "디스크나 테이프 저장 실패 - 한 번 더 고르면 저장하지 않고 끝냅니다";
+const UNSAVED: &str = "저장 실패 (디스크·테이프·가상 하드·녹화·상태) - 한 번 더 고르면 그냥 끝냅니다";
 const NO_DRIVE: &str = "드라이브가 빠져 있습니다 (기종 - 슬롯 구성에서 꽂습니다)";
 
 /// 슬롯 구성을 지금 기종의 기계에
@@ -378,6 +378,8 @@ fn run(t: &BspToken) -> Option<()> {
 
     let mut kb = Keyboard::new();
     let mut usb_kbds = [UsbKbd::default(); 8];
+    // 가상 하드를 못 써서 한 번 막은 칸
+    let mut vhd_warned: Option<u8> = None;
     let mut own_kbds = [UsbKbd::default(); 2]; // 넘겨받은 USB 의 키보드마다
     let mut typed = Typed { b: [0; 48], n: 0 };
     let mut last_key = 0u8;
@@ -1050,7 +1052,24 @@ fn run(t: &BspToken) -> Option<()> {
                 }
                 Some(a @ (Act::Restart | Act::PowerOff)) => {
                     // 저장하지 못했으면 한 번은 막는다
-                    let saved = usb.as_mut().is_none_or(|u| disks.save_all(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs))) & tapes.save(&mut files, usb.as_mut(), &mut apple);
+                    let mut saved = usb.as_mut().is_none_or(|u| disks.save_all(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs))) & tapes.save(&mut files, usb.as_mut(), &mut apple);
+                    if let Some(u) = usb.as_mut() {
+                        saved &= hard.flush_all(&mut files, u);
+                        hard.hush();
+                        if rec.on() || rec.pending() {
+                            let _ = rec.save(&mut files, u);
+                            saved &= !rec.pending();
+                        }
+                        saved &= printer.flush(&mut files, u);
+                        // 상태는 나머지가 다 됐을 때만: 남긴 채 계속 쓰면 다음에 옛 상태로 켜진다
+                        if saved && cfg.keep_state {
+                            let said = match gs.as_mut() {
+                                Some(g) if on_gs => gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, Some(statefile::AUTO)),
+                                _ => store.save_state(&mut files, u, &mut disks, &hard, &mut apple, cfg.speed, Some(statefile::AUTO)),
+                            };
+                            saved = said.starts_with("빠른 저장");
+                        }
+                    }
                     if saved || note == UNSAVED {
                         exit = Some(a == Act::Restart);
                     } else {
@@ -1244,7 +1263,7 @@ fn run(t: &BspToken) -> Option<()> {
                                         sound.quiet();
                                         gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, (a == Act::QuickSave).then_some(statefile::QUICK))
                                     }
-                                    _ => store.save_state(&mut files, u, &mut disks, &mut apple, cfg.speed, (a == Act::QuickSave).then_some(statefile::QUICK)),
+                                    _ => store.save_state(&mut files, u, &mut disks, &hard, &mut apple, cfg.speed, (a == Act::QuickSave).then_some(statefile::QUICK)),
                                 },
                             };
                             match load {
@@ -1305,10 +1324,16 @@ fn run(t: &BspToken) -> Option<()> {
                     gs::drives(&mut apple, &mut gs, on_gs).set_write_protect(d, disks.protect[d] || disks.locked(d));
                 }
                 Some(Act::EjectHard(u)) => {
-                    if let Some(s) = usb.as_mut() {
-                        hard.flush(&mut files, s, usize::from(u));
+                    // 가상 하드에 쓴 것을 USB 에 못 쓰면 한 번은 빼지 않는다
+                    let wrote = usb.as_mut().is_none_or(|s| hard.flush(&mut files, s, usize::from(u)));
+                    if wrote || vhd_warned == Some(u) {
+                        hard.eject(gs::drives(&mut apple, &mut gs, on_gs), usize::from(u));
+                        vhd_warned = None;
+                    } else {
+                        hard.hush();
+                        vhd_warned = Some(u);
+                        (note, note_left) = ("가상 하드를 USB 에 쓰지 못했습니다 - 한 번 더 빼면 버리고 뺍니다", 600);
                     }
-                    hard.eject(gs::drives(&mut apple, &mut gs, on_gs), usize::from(u));
                 }
                 Some(Act::ProtectHard(u)) => {
                     let u = usize::from(u);
@@ -1338,24 +1363,29 @@ fn run(t: &BspToken) -> Option<()> {
                     #[cfg(feature = "diag")]
                     devlog::stage(&mut files, usb.as_mut(), format_args!("machine: {} -> {}, saving", machines::info(cfg.system).name, machines::info(s).name));
                     // 지금 기종의 디스크와 설정을 먼저 적는다
-                    let saved = usb.as_mut().is_none_or(|u| disks.save_all(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs))) & tapes.save(&mut files, usb.as_mut(), &mut apple);
+                    let mut saved = usb.as_mut().is_none_or(|u| disks.save_all(&mut files, u, gs::drives(&mut apple, &mut gs, on_gs))) & tapes.save(&mut files, usb.as_mut(), &mut apple);
+                    if let Some(u) = usb.as_mut() {
+                        saved &= hard.flush_all(&mut files, u);
+                        hard.hush();
+                        saved &= printer.flush(&mut files, u);
+                        if saved && cfg.keep_state {
+                            sound.quiet();
+                            let said = match gs.as_mut() {
+                                Some(g) if on_gs => gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, Some(statefile::AUTO)),
+                                _ => store.save_state(&mut files, u, &mut disks, &hard, &mut apple, cfg.speed, Some(statefile::AUTO)),
+                            };
+                            saved = said.starts_with("빠른 저장");
+                        }
+                    }
                     if saved {
                         if let (Some(g), Some(u)) = (gs.as_mut(), usb.as_mut()) {
                             g.flush(&mut files, u);
                         }
                         if let Some(u) = usb.as_mut() {
-                            if cfg.keep_state {
-                                sound.quiet();
-                                let _ = match gs.as_mut() {
-                                    Some(g) if on_gs => gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, Some(statefile::AUTO)),
-                                    _ => store.save_state(&mut files, u, &mut disks, &mut apple, cfg.speed, Some(statefile::AUTO)),
-                                };
-                            }
                             (cfg.protect, cfg.disk) = (disks.protect, disks.names);
                             (cfg.hdd_protect, cfg.hdd) = (hard.protect, hard.names());
                             (cfg.d35_protect, cfg.d35) = (d35.protect, d35.names());
                             store.save_config(&mut files, u, cfg);
-                            hard.flush_all(&mut files, u);
                             for d in 0..4 {
                                 disks.eject(&mut files, Some(&mut *u), gs::drives(&mut apple, &mut gs, on_gs), d);
                                 // 플로피는 4대, 하드와 3.5 는 2대
@@ -1419,25 +1449,29 @@ fn run(t: &BspToken) -> Option<()> {
                         devlog::stage(&mut files, usb.as_mut(), format_args!("machine: done (+{} ms)", (hal::time::tsc() - began) * 1000 / tsc_hz.max(1)));
                         next = hal::time::tsc() + frame;
                     } else {
-                        (note, note_left) = ("디스크나 테이프를 저장하지 못해 기종을 바꾸지 않았습니다", 240);
+                        (note, note_left) = ("저장하지 못해 기종을 바꾸지 않았습니다 (디스크·테이프·가상 하드·상태)", 240);
                     }
                 }
                 Some(Act::Machine(_)) => {}
                 Some(Act::Plug(slots)) => {
                     // 뺀 드라이브의 디스크는 저장하고 꺼낸다
                     let mut kept = "";
+                    let drops_hard = !cfg.system.is_iic() && !slots.has(Card::HardDisk);
                     if let Some(u) = usb.as_mut() {
-                        hard.flush_all(&mut files, u);
+                        if !hard.flush_all(&mut files, u) && drops_hard {
+                            kept = "가상 하드를 USB 에 쓰지 못해 구성을 바꾸지 않았습니다";
+                        }
+                        hard.hush();
                     }
                     for d in 0..4 {
                         if !slots.has_drive(cfg.system, d) && kept.is_empty() {
                             kept = disks.eject(&mut files, usb.as_mut(), gs::drives(&mut apple, &mut gs, on_gs), d);
                         }
-                        if d < 2 && !cfg.system.is_iic() && !slots.has(Card::HardDisk) {
-                            hard.eject(gs::drives(&mut apple, &mut gs, on_gs), d);
-                        }
                     }
                     if kept.is_empty() {
+                        if drops_hard {
+                            (0..2).for_each(|d| hard.eject(gs::drives(&mut apple, &mut gs, on_gs), d));
+                        }
                         hush_midi(&mut synth, &cfg, panel.playing(), on_gs, usb.as_mut());
                         cfg.slots = slots;
                         mixer_win.close();
@@ -1569,7 +1603,7 @@ fn run(t: &BspToken) -> Option<()> {
                     next = hal::time::tsc() + frame;
                 }
                 Some(Act::VidRec) => {
-                    if rec.on() {
+                    if rec.on() || rec.pending() {
                         rec_stop = true;
                         (note, note_left) = ("녹화를 저장하는 중...", 240);
                     } else if usb.is_none() {
@@ -2093,13 +2127,13 @@ fn run(t: &BspToken) -> Option<()> {
         (cfg.protect, cfg.disk) = (disks.protect, disks.names);
         (cfg.hdd_protect, cfg.hdd) = (hard.protect, hard.names());
         (cfg.d35_protect, cfg.d35) = (d35.protect, d35.names());
-        if rec.on() {
+        if rec.on() || rec.pending() {
             let _ = rec.save(&mut files, u);
         }
         if cfg.keep_state {
             let said = match gs.as_mut() {
                 Some(g) if on_gs => gsstate::save(&mut files, u, &mut disks, &hard, g, cfg.speed, Some(statefile::AUTO)),
-                _ => store.save_state(&mut files, u, &mut disks, &mut apple, cfg.speed, Some(statefile::AUTO)),
+                _ => store.save_state(&mut files, u, &mut disks, &hard, &mut apple, cfg.speed, Some(statefile::AUTO)),
             };
             diag_note(format_args!("state: keep at exit - {said}"));
         }

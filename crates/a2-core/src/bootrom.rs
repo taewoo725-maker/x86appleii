@@ -105,7 +105,8 @@ impl<B: Board> Trap<'_, B> {
         }
         // 블록 0 의 뒷반(물리 섹터 2)도 $0900 에 (ProDOS 부트 코드가 바로 씀)
         let d: &Drive = &self.m.disk().d[0];
-        let half = if d.loaded { nib::read_phys(&d.nib[0], None, 2) } else { None };
+        let mut buf = [0; nib::TRACK_LEN];
+        let half = if d.loaded { nib::read_phys(d.nibbles(0, &mut buf), None, 2) } else { None };
         if let Some((half, _)) = half {
             for (i, b) in half.into_iter().enumerate() {
                 self.wr(0x0900 + i as u16, b);

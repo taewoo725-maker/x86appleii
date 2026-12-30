@@ -22,6 +22,8 @@ struct Port {
     number: u32,
     /// 아직 안 쓴 글이 있음
     dirty: bool,
+    /// 지난번에 쓰지 못함
+    failed: bool,
     last: u32,
 }
 
@@ -35,7 +37,7 @@ pub struct Printer {
 
 impl Printer {
     pub fn new(t: &BspToken) -> Option<Self> {
-        let port = || Some(Port { page: Page::new(hal::uefi::alloc_pages(t, cardio::MAX, false)?), number: 0, dirty: false, last: 0 });
+        let port = || Some(Port { page: Page::new(hal::uefi::alloc_pages(t, cardio::MAX, false)?), number: 0, dirty: false, failed: false, last: 0 });
         let dots = hal::uefi::alloc_pages(t, WIDTH * HEIGHT, false)?;
         let png = hal::uefi::alloc_pages(t, png::SIZE, false)?;
         Some(Self { ports: [port()?, port()?], buf: hal::uefi::alloc_pages(t, 4096, false)?, dots, png })
@@ -82,18 +84,14 @@ impl Printer {
     }
 
     /// 끄기 전: 남은 것을 바로
-    pub fn flush(&mut self, files: &mut Files, st: &mut Storage) {
-        for i in 0..2 {
-            if self.ports[i].dirty {
-                self.save(files, st, i);
-            }
-        }
+    pub fn flush(&mut self, files: &mut Files, st: &mut Storage) -> bool {
+        (0..2).fold(true, |ok, i| if self.ports[i].dirty || self.ports[i].failed { self.save(files, st, i) && ok } else { ok })
     }
 
     fn save(&mut self, files: &mut Files, st: &mut Storage, i: usize) -> bool {
         let (p, stem) = (&mut self.ports[i], cardio::STEM[i]);
-        // 실패해도 새 글이 올 때까지 되풀이하지 않는다
-        p.dirty = false;
+        // 실패해도 새 글이 올 때까지 되풀이하지 않는다 (끄기 전에는 다시)
+        (p.dirty, p.failed) = (false, true);
         if p.number == 0 {
             let mut last = 0;
             if !files.mkdirs(st, &[cardio::DIR]) || files.list(st, cardio::DIR, |n, _| last = last.max(cardio::number(stem, n))).is_err() || last >= 9999 {
@@ -105,6 +103,7 @@ impl Printer {
         let _ = write!(path, "{}/{stem}{:04}.TXT", cardio::DIR, p.number);
         let ok = files.write(st, path.as_str(), &p.page.text[..p.page.n]);
         crate::diag_note(format_args!("printer: {} {} bytes {}", path.as_str(), p.page.n, if ok { "OK" } else { "FAILED" }));
+        p.failed = !ok;
         if ok && p.page.full() {
             p.page.clear();
             p.number = 0;

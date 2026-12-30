@@ -276,6 +276,11 @@ impl Cards {
 
     /// 꽂힌 카드의 펌웨어를 만든다
     pub fn build(&mut self, slots: &Slots) {
+        // 사운드 판의 종류는 꽂을 때 정한다: 상태 저장의 크기가 여기에 달렸다
+        let kinds = slots.card.iter().filter(|&&c| matches!(c, Card::Mockingboard | Card::Phasor));
+        for (m, &kind) in self.mb.iter_mut().zip(kinds) {
+            m.set_phasor(kind == Card::Phasor);
+        }
         for (n, rom) in self.rom.iter_mut().enumerate() {
             *rom = match slots.card[n] {
                 Card::Mouse => mouse_rom(n as u8),

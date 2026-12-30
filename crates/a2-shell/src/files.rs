@@ -1,11 +1,12 @@
-// made in Kim.T.W. 수정일 : 2026-12-27
+// made in Kim.T.W. 수정일 : 2026-12-30
 //! 넘겨받은 USB 의 파일 — 파일 서비스는 IO 코어에 있으므로 요청을 넣고 답을 기다린다(최대 5 초).
 
 use hal::BspToken;
 use io_boot::{CH, Storage};
 use io_svc::{Done, PostError, dirent, status};
 
-const TAG: u32 = 0x4449_5300;
+/// 기다리는 부탁의 표시 (뒤 세 바이트는 차례): 부탁마다 달라야 늦게 온 옛 답을 새 답으로 잘못 받지 않는다
+const TAG: u32 = 0x4400_0000;
 /// 기다리지 않는 부탁의 표시 (뒤 두 바이트는 차례)
 const SIDE_TAG: u32 = 0x5349_0000;
 /// 답이 없음 (서비스의 결과 코드와 겹치지 않는 값)
@@ -17,6 +18,7 @@ pub struct Files {
     /// 답을 기다리는 부탁 하나: (표시, 그만 기다릴 때, 폴더 목록인지)
     side: Option<(u32, u64, bool)>,
     side_turn: u32,
+    turn: u32,
 }
 
 /// 기다리지 않는 부탁([`Files::side_post`])이 어떻게 됐는지
@@ -32,7 +34,7 @@ pub enum Side<'a> {
 
 impl Files {
     pub fn new(t: &BspToken, tsc_hz: u64) -> Option<Self> {
-        Some(Self { chunk: hal::uefi::alloc_pages(t, CH, false)?, tsc_hz, side: None, side_turn: 0 })
+        Some(Self { chunk: hal::uefi::alloc_pages(t, CH, false)?, tsc_hz, side: None, side_turn: 0, turn: 0 })
     }
 
     /// `from`(TSC) 부터 지금까지
@@ -48,10 +50,12 @@ impl Files {
     /// 요청 하나를 넣고 그 답을 `secs` 초까지 기다린다
     fn call_for(&mut self, secs: u64, st: &mut Storage, mut post: impl FnMut(&mut Storage, u32) -> Result<(), PostError>) -> Result<Done, u8> {
         let end = hal::time::tsc() + self.tsc_hz * secs;
+        self.turn = (self.turn + 1) & 0xFF_FFFF;
+        let tag = TAG | self.turn;
         let mut posted = false;
         while hal::time::tsc() < end {
             if !posted {
-                match post(st, TAG) {
+                match post(st, tag) {
                     Ok(()) => posted = true,
                     Err(PostError::Busy) => {}
                     Err(PostError::TooBig) => return Err(status::BAD_REQUEST),
@@ -64,7 +68,7 @@ impl Files {
             }
             if let Some(d) = done
                 && posted
-                && d.tag == TAG
+                && d.tag == tag
             {
                 match d.status {
                     status::OK => return Ok(d),

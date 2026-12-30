@@ -133,6 +133,8 @@ fn write_failure_is_reported_and_old_file_survives() {
             let d = v.disk_mut();
             d.budget = usize::MAX;
             let mut v2 = Volume::mount(FaultDisk { inner: ImageDisk { data: d.inner.data.clone(), reads: 0 }, budget: usize::MAX, writes: 0 }).unwrap();
+            // 파일 서비스는 `lookup` 으로 연다: 끊긴 뒤에도 그 이름으로 보여야 함
+            assert!(v2.lookup("SRAM/A.SAV").is_ok(), "{img} budget {budget}: 이름이 사라짐");
             let mut out = vec![0u8; 40_000];
             let n = v2.load("SRAM/A.SAV", &mut out).unwrap_or_else(|e| panic!("{img} budget {budget}: 파일이 사라짐 {e:?}"));
             let new = pat(2, 30_000);

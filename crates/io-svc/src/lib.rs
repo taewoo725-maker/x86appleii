@@ -595,6 +595,18 @@ impl<'a, const CH: usize, const Q: usize> Server<'a, CH, Q> {
         }
     }
 
+    /// `prefix` 로 시작하는 경로의 USB 만 바뀜: 창고는 비우고, 걸음 저장은 그 USB 에 하던 것만 끊는다
+    pub fn forget_cache_for(&mut self, prefix: &str) {
+        if let Some(c) = self.cache.as_mut() {
+            c.clear();
+        }
+        if let Some(j) = self.job.as_mut()
+            && j.r.path[..usize::from(j.r.path_len)].starts_with(prefix.as_bytes())
+        {
+            j.dead = true;
+        }
+    }
+
     /// 작은 통째 저장을 걸음으로 하려고 쓸 곳을 준다 (`CH` 바이트 이상)
     pub fn set_save_buf(&mut self, mem: &'a mut [u8]) {
         self.save_buf = (mem.len() >= CH).then_some(mem);

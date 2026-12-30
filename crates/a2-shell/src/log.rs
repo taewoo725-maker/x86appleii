@@ -8,7 +8,8 @@ use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 /// 들고 있는 줄 수 (넘치면 오래된 줄부터 덮음)
 pub const LINES: usize = 160;
 /// 한 줄의 가장 긴 바이트 수
-pub const WIDTH: usize = 128;
+// 파일 경로도 이것으로 만들므로 긴 한글 경로가 잘리지 않을 만큼
+pub const WIDTH: usize = 384;
 
 static TEXT: [[AtomicU8; WIDTH]; LINES] = [const { [const { AtomicU8::new(0) }; WIDTH] }; LINES];
 static COUNT: AtomicUsize = AtomicUsize::new(0);

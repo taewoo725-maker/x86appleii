@@ -253,6 +253,23 @@ fn save_job_ends_with_io_error_when_media_goes() {
     let _ = c.stop();
 }
 
+/// 둘째 USB 가 바뀌어도 부팅 USB 에 하던 저장은 이어진다
+#[test]
+fn save_job_survives_when_the_other_drive_changes() {
+    let mut sb = vec![0u8; 256];
+    let sh: Shared<256, 8> = Shared::new();
+    let (mut c, mut s) = sh.open().unwrap();
+    s.set_save_buf(&mut sb);
+    let mut st = Stepper { m: Mem::default(), need: 2, done_steps: 0, log: Vec::new() };
+    c.save(1, "a.bin", &pat(5, 50)).unwrap();
+    assert_eq!(s.step(&mut st), Step::Did);
+    s.forget_cache_for("2:");
+    assert_eq!(s.step(&mut st), Step::Did);
+    let mut out = [0u8; 256];
+    assert_eq!(c.poll(&mut out).map(|d| d.status), Some(status::OK));
+    let _ = c.stop();
+}
+
 /// 진짜 FAT 볼륨에서 큰 확정이 여러 걸음으로 나뉘고 결과는 같다
 #[test]
 fn commit_on_fat_volume_is_stepped() {

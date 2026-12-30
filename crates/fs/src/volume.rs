@@ -234,14 +234,14 @@ impl<D: BlockWrite> Volume<D> {
 
     /// **끊겨도 옛것 또는 새것**이 남게 파일을 통째로 저장한다(상태 저장·SRAM). 없으면 새로 만들고, 있으면 바꾼다.
     /// - FAT: 새 사슬을 쓰고 폴더 항목 섹터 하나로 바꿔치기(`replace_file`).
-    /// - exFAT: `path.tmp` 에 새것을 다 쓴 뒤 옛것을 지우고 새 이름으로 다시 만들고 tmp 를 지운다(어느 순간에 끊겨도 `path` 나 `path.tmp` 중 하나는 온전 — `load` 가 알아서 찾는다).
+    /// - exFAT: 새 클러스터를 쓰고 항목 묶음을 제자리에서 바꿔치기(`replace_file`). `load` 는 예전 판이 남긴 `path.tmp` 도 찾는다.
     pub fn save_atomic(&mut self, path: &str, data: &[u8]) -> Result<(), Error> {
         self.guarded(|s| s.save_atomic_raw(path, data))
     }
 
     /// [`Volume::save_atomic`] 을 **걸음으로**: 한 번 부를 때 한 걸음(FAT 는 검사 → 새 사슬 `step` 바이트씩 → 전환), 다 끝나면 `Ok(true)`.
     /// 걸음 사이에 이 볼륨을 읽는 것은 되고(바꾸기 전에는 옛 내용), FAT·폴더를 바꾸는 다른 쓰기는 끼면 안 된다.
-    /// exFAT·FAT12 는 첫 걸음에 통째로 한다(그 길은 tmp 파일을 거쳐 걸음으로 못 나눔).
+    /// exFAT·FAT12 는 첫 걸음에 통째로 한다(그 길은 걸음으로 나누지 않음).
     pub fn save_step(&mut self, path: &str, data: &[u8], j: &mut SaveJob, step: usize) -> Result<bool, Error> {
         let fat = match self {
             Volume::Fat(v) if v.kind != crate::fat::Kind::Fat12 => v,
@@ -268,28 +268,15 @@ impl<D: BlockWrite> Volume<D> {
             Err(e) => return Err(e),
             Ok(n) if n.is_dir => return Err(Error::WrongKind),
             Ok(_) => {
-                if let Volume::Fat(v) = self {
-                    return v.replace_file(path, data);
-                }
+                return match self {
+                    Volume::Fat(v) => v.replace_file(path, data),
+                    Volume::ExFat(v) => v.replace_file(path, data),
+                };
             }
         }
         match self {
             Volume::Fat(v) => v.create_file(path, data),
-            Volume::ExFat(v) => {
-                let mut tmp = [0u8; TMP_MAX];
-                let t = tmp_name(path, &mut tmp)?;
-                match v.remove_file(t) {
-                    Ok(()) | Err(Error::NotFound) => {}
-                    Err(e) => return Err(e),
-                }
-                v.create_file(t, data)?;
-                match v.remove_file(path) {
-                    Ok(()) | Err(Error::NotFound) => {}
-                    Err(e) => return Err(e),
-                }
-                v.create_file(path, data)?;
-                v.remove_file(t)
-            }
+            Volume::ExFat(v) => v.create_file(path, data),
         }
     }
 }

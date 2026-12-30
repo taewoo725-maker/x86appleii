@@ -524,20 +524,7 @@ impl<R: BlockWrite> ExFat<R> {
         if is_dir {
             self.zero_cluster(first)?;
         } else if !data.is_empty() {
-            let at0 = self.cluster_lba(first) * 512;
-            crate::fat_write::write_span(&mut self.r, at0, data)?;
-            // 마지막 클러스터의 남은 부분은 0 으로(읽히지 않지만 깔끔하게)
-            let tail_bytes = (u64::from(data_clusters) * csize - data.len() as u64) as usize;
-            if tail_bytes > 0 {
-                let zeros = [0u8; 512];
-                let at = self.cluster_lba(first) * 512 + data.len() as u64;
-                let mut done = 0usize;
-                while done < tail_bytes {
-                    let take = (512 - ((at + done as u64) % 512) as usize).min(tail_bytes - done);
-                    crate::fat_write::write_span(&mut self.r, at + done as u64, &zeros[..take])?;
-                    done += take;
-                }
-            }
+            self.write_data(first, data_clusters, data)?;
         }
         if need_ext {
             self.zero_cluster(ext)?;
@@ -567,6 +554,65 @@ impl<R: BlockWrite> ExFat<R> {
         build_set(&key, attr, first, len, flags, ts, &mut set);
         // 중간에 끊기면 새어 나간 클러스터는 남지만 구조는 정상
         self.write_set(&pos[..n], &set[..n])?;
+        Ok(())
+    }
+
+    /// 있는 파일의 내용을 통째로 바꾼다. 새 클러스터에 다 쓴 뒤 **항목 묶음을 제자리에서** 고치고 옛 클러스터를 푼다:
+    /// 어느 순간에 끊겨도 그 이름으로 옛것이나 새것이 보인다 (묶음이 두 섹터에 걸쳤을 때 두 쓰기 사이만 빼고).
+    pub fn replace_file(&mut self, path: &str, data: &[u8]) -> Result<(), Error> {
+        self.chain.clear();
+        self.check_writable()?;
+        let (parent_path, leaf) = split_leaf(path);
+        validate_name(leaf)?;
+        let parent = self.lookup(parent_path)?;
+        let f = self.find_set(&parent, leaf)?.ok_or(Error::NotFound)?;
+        if f.attr & ATTR_DIR != 0 {
+            return Err(Error::WrongKind);
+        }
+        self.ensure_bitmap()?;
+        let csize = u64::from(self.spc) * 512;
+        let count = (data.len() as u64).div_ceil(csize) as u32;
+        let first = if count > 0 { self.alloc_run(count)? } else { 0 };
+        if count > 0 {
+            self.write_data(first, count, data)?;
+            self.r.flush()?;
+            self.bitmap_mark(first, count, true)?;
+        }
+        let mut set = [[0u8; 32]; MAX_SET];
+        let mut sec = [0u8; 512];
+        for (e, p) in set.iter_mut().zip(&f.loc[..f.n]) {
+            self.r.read(p.0, &mut sec)?;
+            let o = usize::from(p.1);
+            e.copy_from_slice(&sec[o..o + 32]);
+        }
+        let ts = crate::fat_create::stamp(self.time);
+        set[0][12..16].copy_from_slice(&ts.to_le_bytes());
+        set[1][1] = if count > 0 { 3 } else { 1 };
+        set[1][8..16].copy_from_slice(&(data.len() as u64).to_le_bytes());
+        set[1][20..24].copy_from_slice(&first.to_le_bytes());
+        set[1][24..32].copy_from_slice(&(data.len() as u64).to_le_bytes());
+        let mut sum = set_checksum_step(0, &set[0], true);
+        for e in &set[1..f.n] {
+            sum = set_checksum_step(sum, e, false);
+        }
+        set[0][2..4].copy_from_slice(&sum.to_le_bytes());
+        self.write_set(&f.loc[..f.n], &set[..f.n])?;
+        self.free_clusters(&f)
+    }
+
+    /// 파일 내용을 이어진 클러스터 `first` 부터 `count` 개에. 남는 부분은 0
+    fn write_data(&mut self, first: u32, count: u32, data: &[u8]) -> Result<(), Error> {
+        let at = self.cluster_lba(first) * 512;
+        crate::fat_write::write_span(&mut self.r, at, data)?;
+        let tail = (u64::from(count) * u64::from(self.spc) * 512 - data.len() as u64) as usize;
+        let at = at + data.len() as u64;
+        let zeros = [0u8; 512];
+        let mut done = 0usize;
+        while done < tail {
+            let take = (512 - ((at + done as u64) % 512) as usize).min(tail - done);
+            crate::fat_write::write_span(&mut self.r, at + done as u64, &zeros[..take])?;
+            done += take;
+        }
         Ok(())
     }
 
@@ -619,6 +665,10 @@ impl<R: BlockWrite> ExFat<R> {
             self.r.flush()?;
             i = j;
         }
+        self.free_clusters(&f)
+    }
+
+    fn free_clusters(&mut self, f: &Found) -> Result<(), Error> {
         // 클러스터 풀기
         if f.first >= 2 {
             let csize = u64::from(self.spc) * 512;

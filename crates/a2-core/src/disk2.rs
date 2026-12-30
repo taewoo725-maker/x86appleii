@@ -267,8 +267,11 @@ impl Disk2 {
             10 | 11 => {
                 let n = usize::from(reg & 1);
                 if self.cur != n {
+                    // 쓰는 중에 드라이브를 바꾸면 남은 바이트는 옛 드라이브에, 쓰기 위치는 새 드라이브의 것으로
+                    self.put_out(now, true);
                     self.cur = n;
                     self.d[n].spin_cycle = now;
+                    self.wptr = self.d[n].pos % TRACK_LEN;
                 }
             }
             12 => self.q6 = false,

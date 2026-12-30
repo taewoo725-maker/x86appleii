@@ -13,7 +13,8 @@ use io_boot::Storage;
 /// 처음 여는 폴더
 const HOME: &str = "Storage Device/MIDI";
 const ENTRIES: usize = 512;
-const NAME: usize = 96;
+// 한글 80자까지 (길이를 1바이트에 적으므로 255 아래)
+const NAME: usize = 240;
 
 #[derive(Clone, Copy)]
 pub struct Ent {
